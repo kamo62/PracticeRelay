@@ -1,0 +1,145 @@
+import { expect, test } from "bun:test"
+import { randomBytes } from "node:crypto"
+import { createApp } from "../server/app"
+import { database } from "../server/config"
+import { migrate } from "../scripts/migrate"
+import type { Appointment, Day, Patient } from "../shared/api"
+import { client, enroll, memoryReports, namedUser, origin } from "./http-fixture"
+
+const date = "2030-06-12"
+const dayRoute = `/api/day?date=${date}`
+
+function sample(values: number[]) {
+  const sorted = [...values].sort((left, right) => left - right)
+  return { count: sorted.length, p95Ms: Math.round(sorted[Math.ceil(sorted.length * 0.95) - 1] ?? 0) }
+}
+
+test("authenticated API under 100 synthetic sessions, historical diary data and a write burst", async () => {
+  const db = database(process.env.TEST_DATABASE_URL)
+  const app = createApp(db, {
+    baseURL: origin, secret: randomBytes(32).toString("hex"), reports: memoryReports(),
+  })
+  try {
+    await migrate(db, app.auth)
+    const { rows: practices } = await db.query<{ id: string }>(
+      "INSERT INTO practice(name) SELECT 'Performance Practice ' || n FROM generate_series(1, 20) n RETURNING id",
+    )
+
+    async function prepare({ id }: { id: string }, index: number) {
+      const accounts = await Promise.all(["gp1", "gp2", "desk1", "desk2", "desk3"].map(async (label) => {
+        const email = `${label}-${index}@perf.test`
+        const userId = await namedUser(db, app, id, email, label, label.startsWith("gp") ? ["clinician"] : ["reception", "billing"])
+        const call = client(app)
+        await enroll(call, email)
+        return { userId, call }
+      }))
+      const [gp1, gp2, desk] = accounts
+      const registration = await desk.call("/api/patients", "POST", {
+        firstName: "Synthetic", lastName: "Benchmark", birthDate: "1981-04-09",
+      })
+      expect(registration.ok).toBe(true)
+      const patient = await registration.json() as Patient
+
+      await db.query(
+        `INSERT INTO appointment (practice_id, patient_id, clinician_id, starts_at, ends_at, updated_by)
+         SELECT $1, $2, CASE WHEN n % 2 = 0 THEN $3 ELSE $4 END,
+           timestamptz '2025-12-01 09:00:00+02' - n * interval '40 minutes',
+           timestamptz '2025-12-01 09:20:00+02' - n * interval '40 minutes', $5
+         FROM generate_series(1, 2500) n`, [id, patient.id, gp1.userId, gp2.userId, desk.userId],
+      )
+      return { accounts, patient }
+    }
+    const fixtures = []
+    for (let index = 0; index < practices.length; index += 2) {
+      fixtures.push(...await Promise.all(practices.slice(index, index + 2)
+        .map((practice, offset) => prepare(practice, index + offset))))
+    }
+
+    const { accounts: [gp1, gp2, desk, observer] } = fixtures[0]
+    const appointments: Appointment[] = []
+    for (let index = 0; index < 50; index++) {
+      const start = Date.parse(`${date}T09:00:00+02:00`) + Math.floor(index / 2) * 12 * 60_000
+      const suffix = String.fromCharCode(65 + Math.floor(index / 26), 65 + (index % 26))
+      const registered = await desk.call("/api/patients", "POST", {
+        firstName: `Synthetic ${suffix}`, lastName: "Benchmark", birthDate: "1981-04-09", confirmDistinct: true,
+      })
+      if (!registered.ok) throw new Error(await registered.text())
+      const patient = await registered.json() as Patient
+      const booked = await desk.call("/api/appointments", "POST", {
+        patientId: patient.id, clinicianId: index % 2 ? gp2.userId : gp1.userId,
+        startsAt: new Date(start).toISOString(), endsAt: new Date(start + 10 * 60_000).toISOString(),
+      })
+      if (!booked.ok) throw new Error(await booked.text())
+      appointments.push(await booked.json() as Appointment)
+    }
+    const day = await (await desk.call(dayRoute)).json() as Day
+    expect(day.appointments).toHaveLength(50)
+    await db.query("ANALYZE appointment")
+
+    // Split the emulated 100 ms RTT around the real authenticated app request.
+    const networkCall = async (call: typeof desk.call, ...args: Parameters<typeof desk.call>) => {
+      await Bun.sleep(50)
+      const response = await call(...args)
+      const bytes = await response.arrayBuffer()
+      await Bun.sleep(50 + (bytes.byteLength * 8 / 20_000))
+      return { response, bytes }
+    }
+
+    const fetches: number[] = []
+    const queueFreshness: number[] = []
+    const core: number[] = []
+    let errors = 0
+    let observed = new Set<string>()
+    const confirmed = new Map<string, number>()
+    const sessions = fixtures.flatMap(({ accounts }) => accounts)
+    const loadStarted = performance.now()
+    await Promise.all([
+      ...sessions.map(async ({ call }, index) => {
+        let etag: string | null = null
+        await Bun.sleep(index * 30)
+        for (let cycle = 0; cycle < 5; cycle++) {
+          const before = performance.now()
+          const { response, bytes } = await networkCall(call, dayRoute, "GET", undefined, etag ? { "If-None-Match": etag } : undefined)
+          fetches.push(performance.now() - before)
+          if (response.status === 200) {
+            etag = response.headers.get("etag")
+            if (call === observer.call) {
+              const snapshot = JSON.parse(new TextDecoder().decode(bytes)) as Day
+              for (const { id, arrivedAt } of snapshot.appointments) {
+                if (arrivedAt && confirmed.has(id) && !observed.has(id)) {
+                  queueFreshness.push(performance.now() - confirmed.get(id)!)
+                  observed.add(id)
+                }
+              }
+            }
+          } else if (response.status !== 304) errors++
+          if (cycle < 4) await Bun.sleep(Math.max(0, 3000 - (performance.now() - before)))
+        }
+      }),
+      (async () => {
+        for (let index = 0; index < appointments.length; index++) {
+          const before = performance.now()
+          const { id } = appointments[index]
+          const { response } = await networkCall(desk.call, `/api/appointments/${id}/check-in`, "POST", { identityConfirmed: true })
+          if (response.ok) confirmed.set(id, performance.now())
+          else errors++
+          core.push(performance.now() - before)
+          await Bun.sleep(Math.max(0, 200 - (performance.now() - before)))
+        }
+      })(),
+    ])
+
+    console.log(JSON.stringify({
+      fixture: { practices: 20, namedSessions: sessions.length, historicalAppointments: 50_000, demoAppointments: 50 },
+      network: { emulatedRoundTripMs: 100, downloadMbps: 20 }, durationMs: Math.round(performance.now() - loadStarted),
+      errors, dayApi: sample(fetches), checkInApi: sample(core), observedQueueRefresh: sample(queueFreshness),
+    }, null, 2))
+    expect(errors).toBe(0)
+    expect(observed.size).toBe(appointments.length)
+    expect(sample(fetches).p95Ms).toBeLessThanOrEqual(2500)
+    expect(sample(core).p95Ms).toBeLessThanOrEqual(500)
+    expect(sample(queueFreshness).p95Ms).toBeLessThanOrEqual(5000)
+  } finally {
+    await db.end()
+  }
+}, 120_000)

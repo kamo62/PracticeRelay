@@ -27,7 +27,7 @@ describe.skipIf(!connectionString)("operations with PostgreSQL", () => {
     admin = new Pool({ connectionString })
     await admin.query(`CREATE SCHEMA ${schema}`)
     db = new Pool({ connectionString, options: `-c search_path=${schema},public` })
-    for (const migration of ["001_platform.sql", "010_operations.sql"]) {
+    for (const migration of ["001_platform.sql", "010_operations.sql", "011_single_active_arrival.sql"]) {
       const file = Bun.file(new URL(`../db/migrations/${migration}`, import.meta.url))
       await db.query(await file.text())
     }
@@ -121,6 +121,8 @@ describe.skipIf(!connectionString)("operations with PostgreSQL", () => {
     expect(arrivals[0]).toEqual(arrivals[1])
     expect(arrivals[0]).toMatchObject({ status: "arrived", revision: moved.revision + 1 })
     expect(arrivals[0].arrivedAt).toBeTruthy()
+    await failure(call(reception, "POST", `/appointments/${adjacent.id}/check-in`, { identityConfirmed: true }),
+      409, "already_checked_in")
 
     await failure(call(secondDoctor, "POST", `${path}/start`, {}), 403, "forbidden")
     const visits = await Promise.all([
@@ -186,6 +188,7 @@ describe.skipIf(!connectionString)("operations with PostgreSQL", () => {
     expect(JSON.parse(firstSnapshot)).toMatchObject({ revision: 1, lines, reference: approved[0].reference })
     await call(billing, "POST", `${visit}/handover`, { revision: 1, status: "exported" })
     await call(billing, "POST", `${visit}/handover`, { revision: 1, status: "uncertain" })
+    await failure(send(billing, "GET", `${visit}/handover/file`), 409, "handover_unresolved")
     await failure(call(billing, "POST", `${visit}/handover`, { revision: 1, status: "exported" }),
       409, "handover_unresolved")
     const correctedLines = [{ description: "Corrected consultation", amountCents: 42000 }]

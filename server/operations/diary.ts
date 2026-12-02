@@ -88,9 +88,11 @@ export async function putAvailability(request: Request, context: Context): Promi
 
 export async function getPatients(context: Context, queryParam: string | null): Promise<{ patients: Patient[] }> {
   const { actor, db } = context
-  requireRole(actor, "reception", "billing", "clinician", "manager")
+  requireRole(actor, "reception", "billing", "clinician", "manager", "intake", "sender")
   const query = queryParam?.trim().replace(/\s+/g, " ") ?? ""
   if (query.length > 160 || query.includes("\0")) invalid("Search text must be at most 160 characters.")
+  const assignedOnly = actor.roles.every((role) => role === "clinician") ? actor.userId : null
+  if (!query && actor.roles.every((role) => role === "intake" || role === "sender")) return { patients: [] }
   const { rows } = await db.query<Patient>(`
     SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName", p.birth_date::text AS "birthDate"
     FROM patient p
@@ -107,7 +109,7 @@ export async function getPatients(context: Context, queryParam: string | null): 
       OR p.birth_date::text = $2 OR p.id::text = lower($2)
     )
     ORDER BY p.last_name, p.first_name, p.birth_date, p.id LIMIT 25
-  `, [actor.practiceId, query, clinicianScope(actor)])
+  `, [actor.practiceId, query, assignedOnly])
   return { patients: rows }
 }
 

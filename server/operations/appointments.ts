@@ -1,3 +1,4 @@
+import { DatabaseError } from "pg"
 import type { Actor, Appointment, AppointmentInput, AppointmentStatus, Patient } from "../../shared/api"
 import { audit, HttpError, one, requireRole, transaction, type Context, type Query } from "../platform"
 import { body, instant, invalid, orderedRange, positiveRevision, practiceTimeZone, requiredText, uuid } from "./input"
@@ -128,19 +129,18 @@ export async function setAppointmentStatus(
   return recordAppointment(db, actor, id, action)
 }
 
-function getErrorCode(error: unknown) {
-  return error && typeof error === "object" && "code" in error ? error.code : undefined
-}
-
-async function withBookingConflict<T>(write: () => Promise<T>): Promise<T> {
+async function withAppointmentConflict<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write().catch((error: unknown) => {
-      if (getErrorCode(error) === "40P01") return write()
+      if (error instanceof DatabaseError && error.code === "40P01") return write()
       throw error
     })
   } catch (error) {
-    if (getErrorCode(error) === "23P01") {
+    if (error instanceof DatabaseError && error.code === "23P01") {
       throw new HttpError(409, "booking_conflict", "The clinician already has a booking in that time range.")
+    }
+    if (error instanceof DatabaseError && error.constraint === "appointment_one_active_arrival") {
+      throw new HttpError(409, "already_checked_in", "This patient already has an active visit.")
     }
     throw error
   }
@@ -167,7 +167,7 @@ export async function createAppointment(request: Request, context: Context, walk
   if (walkIn && input.identityConfirmed !== true) invalid("Confirm the patient's identity before check-in.")
   const requestId = walkIn ? requiredText(input.requestId, "requestId", 200) : null
 
-  return withBookingConflict(() => transaction(db, async (tx) => {
+  return withAppointmentConflict(() => transaction(db, async (tx) => {
     if (requestId) {
       // Serialise a repeated request before PostgreSQL checks the booked time range.
       await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
@@ -217,7 +217,7 @@ export async function updateAppointment(request: Request, context: Context, id: 
     invalid("status must be cancelled or no_show.")
   }
 
-  return withBookingConflict(() => transaction(db, async (tx) => {
+  return withAppointmentConflict(() => transaction(db, async (tx) => {
     const appointment = await getAppointment(tx, actor.practiceId, id, true)
     if (appointment.revision !== expectedRevision) staleRevision()
     if (appointment.status !== "booked") invalidTransition("Only a booked appointment can be rescheduled or cancelled.")
@@ -249,7 +249,7 @@ export async function checkIn(request: Request, context: Context, id: string): P
   const input = await body(request, "identityConfirmed")
   if (input.identityConfirmed !== true) invalid("Confirm the patient's identity before check-in.")
 
-  return transaction(db, async (tx) => {
+  return withAppointmentConflict(() => transaction(db, async (tx) => {
     const appointment = await getAppointment(tx, actor.practiceId, id, true)
     if (appointment.arrivedAt) return appointment
     if (appointment.status !== "booked") invalidTransition("Only a booked appointment can be checked in.")
@@ -259,7 +259,7 @@ export async function checkIn(request: Request, context: Context, id: string): P
       WHERE practice_id = $1 AND id = $2
     `, [actor.practiceId, id, actor.userId])
     return recordAppointment(tx, actor, id, "appointment.checked_in")
-  })
+  }))
 }
 
 export async function startOrEndConsultation(

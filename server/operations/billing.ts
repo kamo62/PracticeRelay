@@ -165,6 +165,9 @@ export async function downloadHandover(context: Context, id: string): Promise<Re
     const appointment = await getEncounterAppointment(tx, actor.practiceId, id, true)
     if (!checkoutEligible(appointment)) invalidTransition("End the consultation before handing over its charge.")
     const charge = approvedCharge(await getCurrentCharge(tx, actor.practiceId, id))
+    if (charge.status === "uncertain") {
+      throw new HttpError(409, "handover_unresolved", "Reconcile the uncertain handover before downloading it for resend.")
+    }
     const { service_date } = await one<{ service_date: string }>(tx, `
       SELECT (started_at AT TIME ZONE $3)::date::text AS service_date
       FROM encounter WHERE practice_id = $1 AND id = $2

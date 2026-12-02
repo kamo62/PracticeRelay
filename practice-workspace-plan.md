@@ -134,9 +134,9 @@ MVP1 is the synthetic Phase 1 demonstration. Use PracticeRelay as the chart of r
 | Owner | Deliverable | Status |
 | --- | --- | --- |
 | Main thread | Shared contracts, test fixture, integration and acceptance | In progress |
-| Claude Opus 5.5 | Reception, clinician, billing, intake and team UI | Pending |
-| GPT-6.2 Sol | Operations API, diary, encounter start and mock biller handover | Pending |
-| Gemini 4 Neon | Clinical API, sign-off, patient chart, results and mock scheme-response workflow | Pending |
+| Claude Opus 5.5 | Reception, clinician, billing, intake and team UI | In progress |
+| GPT-6.2 Sol | Operations API, diary, encounter start and mock biller handover | Integrated. PostgreSQL tests cover concurrency, practice boundaries and handover recovery. |
+| Gemini 4 Neon | Clinical API, sign-off, patient chart, results and mock scheme-response workflow | In progress |
 | Product and practice | Actual one-diary baseline, chart and biller reconciliation and Section 5/14 pilot gates | Outstanding |
 
 ## 7. Medical-aid investigation and design

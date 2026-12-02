@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "bun --hot server/index.ts --dev",
     "start": "bun server/index.ts",
-    "build": "bun build ./client/index.html --outdir ./dist --minify --define 'process.env.NODE_ENV=\"production\"'",
+    "build": "bun build ./client/index.html --outdir ./dist --production",
     "check": "tsc --noEmit",
     "test": "bun scripts/test.ts",
     "db:migrate": "bun scripts/migrate.ts",

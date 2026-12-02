@@ -137,9 +137,9 @@ MVP1 is the synthetic Phase 1 demonstration. Use PracticeRelay as the chart of r
 | Claude Opus 5.5 | Reception, clinician, billing, intake and team UI | Integrated. Rehearsed the reception and consulting-room handoff in separate authenticated Chromium profiles, including keyboard check-in, note save, mock acceptance, checkout and subsequent signing and filing. |
 | GPT-6.2 Sol | Operations API, diary, encounter start and mock biller handover | Integrated. PostgreSQL tests cover concurrency, practice boundaries and handover recovery. The mock tracks outcomes by charge revision and does not assign distinct attempt IDs when resending that revision. |
 | Gemini 4 Neon | Clinical API, sign-off, patient chart, results and mock scheme-response workflow | Integrated. PostgreSQL tests cover signed revisions, corrected reports, covering clinicians and scheme authority, approval and acknowledgement. |
-| Product and practice | OpenEMR comparison, design-partner baseline, chart and biller reconciliation, cold-browser timing and Sections 5 and 14 release gates | Outstanding. Phase 0 discovery and pilot acceptance remain open. |
+| Product and practice | Partner workflow baseline, official chart and biller reconciliation, and Sections 5 and 14 release gates | The local OpenEMR comparison and two-session browser baseline are recorded in Section 13. Partner staff timing, browser timings under combined load, practice-specific filing and biller acceptance remain open. |
 
-The local API rehearsal used 20 synthetic practices, 100 authenticated sessions, 50,000 historical appointments, 50 demo-day appointments, a chart with 100 signed records, five check-ins per second and an emulated 100 ms round trip at 20/5 Mbps. The 15-second run returned zero errors. The day query took 125 ms p95 (500 samples), chart query 168 ms (20), check-in 128 ms (50), start visit 127 ms (20) and charge approval 129 ms (20). A second session observed arrivals in 2.89 seconds p95 (50). These timings cover the API and polling, with cold-cache rendering and click-to-visible browser timings outstanding.
+The local API rehearsal used 20 synthetic practices, 100 authenticated sessions, 50,000 historical appointments, 50 demo-day appointments, a chart with 100 signed records, five check-ins per second and an emulated 100 ms round trip at 20/5 Mbps. The 15-second run returned zero errors. The day query took 125 ms p95 (500 samples), chart query 168 ms (20), check-in 128 ms (50), start visit 127 ms (20) and charge approval 129 ms (20). A second session observed arrivals in 2.89 seconds p95 (50). Section 13 records the separate browser measurements.
 
 ## 7. Medical-aid investigation and design
 
@@ -334,6 +334,32 @@ The initial test fixture has 20 synthetic practices, 100 active staff sessions, 
 The acceptance demo covers booking and checking in a late arrival, adding a walk-in, rescheduling with a conflict, renewing a stale screen, showing the current and next patients, signing and filing a note, and approving charges before the first note is signed. Exercise the chosen private or external-biller checkout path, and prove tenant isolation with a second practice identity. Capture screenshots and keyboard-only results for the two role views. Run the affected functional, concurrency and permission checks and the eventual repository-wide test command on the same revision. The comparison with OpenEMR is a workflow benchmark. Report timing comparisons between deployments only where the infrastructure and test conditions are comparable.
 
 For assisted documentation, measure active review time, unsigned notes at day end, after-hours documentation, clinically significant additions and omissions, fallback and draft latency. For billing, measure time to checkout, unresolved handovers, repeat entry, days to payment and manual reconciliation effort. Add voice, integrations and broader practice functionality when the preceding stage is demonstrably usable and the next dependency is verified. Record which targets were met and where evidence still relies on mock systems.
+
+### Local browser and OpenEMR rehearsal, 2 December 2026
+
+PracticeRelay used `37cd180` plus the production build fix, PostgreSQL 16 and Chromium 152 at 1280 × 800 on local macOS. Two authenticated role profiles used a synthetic day with 50 appointments across two clinicians and one chart with 100 signed notes. The production assets were served uncached. Resource timing recorded a network transfer for both JS and CSS in all 20 cold-diary samples. The loopback harness applied a per-request 100 ms round trip and payload delay for 20 Mbps down and 5 Mbps up. It models transfer delay without contention on a shared link. Browser timing stopped after the expected screen state appeared and the next paint opportunity. The 100-session run above used the API separately. Combined browser and load testing on the pilot network remains open.
+
+| Browser measure | Completed samples | Median | p95 | Prototype limit |
+| --- | ---: | ---: | ---: | ---: |
+| Cold authenticated diary and queue | 20 | 662 ms | 689 ms | 2,500 ms |
+| Click to usable 100-record chart | 20 | 184 ms | 218 ms | 2,500 ms |
+| Check-in to visible waiting row | 20 | 276 ms | 293 ms | 500 ms |
+| Start to visible active visit | 20 | 283 ms | 300 ms | 500 ms |
+| Approve charge to visible slip | 20 | 275 ms | 291 ms | 500 ms |
+
+All 100 recorded measurements completed. In five separate cross-profile checks, the clinician saw the waiting row 88 ms to 2.20 seconds after reception displayed confirmation, with a median of 850 ms. The sample is too small for a useful p95. The initial production bundle loaded a blank page because the build selected the production React runtime while still generating development JSX. The measurements above use Bun's production build mode, which selects both together.
+
+The workflow comparison used one pre-booked synthetic case in each local system, a late arrival, the same four SOAP details and one charge of 600. The OpenEMR 8.5.0 run used one administrator session and a test procedure code for the Fee Sheet. PracticeRelay used separate reception and clinician sessions. Both retained one charge and signed the clinical note after operational checkout. [Official OpenEMR Docker image](https://hub.docker.com/r/openemr/openemr/)
+
+| Step | PracticeRelay | OpenEMR 8.5.0 |
+| --- | --- | --- |
+| Arrival and start | Reception checks identity and marks arrival on the diary. The assigned clinician opens the waiting visit and confirms the name and date of birth for the note. | The Flow Board saves `Arrived late` and `In exam room` through status dialogs. The patient row opens the linked encounter. |
+| Note and charge | The same visit screen saves the manual draft and approves the charge slip. | The Clinical menu opens the SOAP form. The Administrative menu opens the Fee Sheet, where the operator searches the test code and enters the price. |
+| Checkout and sign | Checkout records mock biller acceptance and its invoice reference before closing. The clinician then signs revision 1 and confirms filing. | The Flow Board records checkout. After checkout, the operator returns to the SOAP form and e-signs it with the account password. The Fee Sheet charge, checkout status and one signature were verified. The charge stayed within OpenEMR. |
+
+The single OpenEMR run recorded 1.41 seconds from selecting the arrival status to seeing the updated Flow Board, 0.82 seconds from opening the room status dialog to its visible update, 0.11 seconds from Fee Sheet save to return, and 0.85 seconds from opening the checkout status dialog to its visible update. The measurements have different start and end points and cover system response within the scripted workflow. OpenEMR's local stack and role setup also differ from PracticeRelay's.
+
+Staff-time savings, the 20% hypothesis and billing reconciliation require the same timed scenario with the partner's actual users and workflow. At the dry run, have reception, the clinician and the biller confirm which chart is official, use a de-identified example of the actual biller format, and rehearse one correction and one lost acknowledgement against that format before considering a real-data pilot.
 
 ## 14. Patient file, results and privacy
 

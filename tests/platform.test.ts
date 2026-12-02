@@ -65,6 +65,34 @@ test("an invited staff member enrols with MFA and an active session is revoked",
   expect((await secondLogin("/api/session")).status).toBe(401)
 })
 
+test("local POC sign-in uses a password and its sessions cannot open the MFA app", async () => {
+  const options = { baseURL: origin, secret: randomBytes(32).toString("hex"), reports: memoryReports() }
+  const strict = createApp(db!, options)
+  const poc = createApp(db!, { ...options, pocSignIn: true })
+  const { rows: [practice] } = await db!.query<{ id: string }>("INSERT INTO practice(name) VALUES ('Synthetic POC') RETURNING id")
+  const email = "finance@poc.test"
+  const userId = await namedUser(db!, strict, practice.id, email, "POC Finance", ["finance"])
+  await enroll(client(strict), email)
+
+  const browser = client(poc)
+  expect((await browser("/api/session")).status).toBe(401)
+  expect((await browser("/api/auth/sign-in/email", "POST", { email, password: "wrong" })).status).toBe(401)
+  const login = await browser("/api/auth/sign-in/email", "POST", { email, password: demoPassword })
+  expect(login.status).toBe(200)
+  expect(await login.json()).toHaveProperty("user.id", userId)
+  const session = await browser("/api/session")
+  expect(session.status).toBe(200)
+  expect(await session.json()).toMatchObject({ actor: { userId, practiceId: practice.id, roles: ["finance"] } })
+  expect((await browser("/api/team/members")).status).toBe(403)
+  expect((await browser("/api/auth/two-factor/enable", "POST", { password: demoPassword })).status).toBe(404)
+
+  const cookie = login.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ")
+  const strictSession = await strict.fetch(new Request(`${origin}/api/session`, { headers: { Cookie: cookie } }))
+  expect(strictSession.status).toBe(401)
+  expect((await browser("/api/auth/sign-out", "POST")).status).toBe(200)
+  expect((await browser("/api/session")).status).toBe(401)
+})
+
 test("reports are stored encrypted and blocked when a scan fails or is unavailable", async () => {
   const directory = await mkdtemp(join(tmpdir(), "practice-relay-storage-"))
   const store = privateReports(directory, randomBytes(32), reportScanner(undefined, true))

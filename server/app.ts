@@ -6,8 +6,8 @@ import { handleOperations } from "./operations"
 import { audit, HttpError, type ReportStorage } from "./platform"
 import { acceptInvite, handleTeam } from "./team"
 
-export function createApp(db: Pool, options: { baseURL: string; secret: string; reports: ReportStorage }) {
-  const auth = createAuth(db, options.baseURL, options.secret)
+export function createApp(db: Pool, options: { baseURL: string; secret: string; reports: ReportStorage; pocSignIn?: boolean }) {
+  const auth = createAuth(db, options.baseURL, options.secret, options.pocSignIn)
 
   async function fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)

@@ -1,18 +1,20 @@
+import { createHmac } from "node:crypto"
 import { betterAuth } from "better-auth"
 import { twoFactor } from "better-auth/plugins"
 import type { Pool } from "pg"
 import type { Actor } from "../shared/api"
 import { HttpError, type Query } from "./platform"
 
-export function createAuth(db: Pool, baseURL: string, secret: string) {
+export function createAuth(db: Pool, baseURL: string, secret: string, pocSignIn = false) {
   return betterAuth({
     appName: "PracticeRelay",
     baseURL,
-    secret,
+    // Password-only session cookies must be unusable when MFA is required.
+    secret: pocSignIn ? createHmac("sha256", secret).update("PracticeRelay POC sign-in").digest("hex") : secret,
     database: db,
     telemetry: { enabled: false },
-    emailAndPassword: { enabled: true, autoSignIn: false, minPasswordLength: 12 },
-    plugins: [twoFactor({ issuer: "PracticeRelay" })],
+    emailAndPassword: { enabled: true, autoSignIn: false, minPasswordLength: pocSignIn ? 5 : 12 },
+    plugins: pocSignIn ? [] : [twoFactor({ issuer: "PracticeRelay" })],
     session: { expiresIn: 8 * 60 * 60, updateAge: 15 * 60 },
   })
 }
@@ -25,7 +27,8 @@ export async function actorFor(auth: Auth, db: Query, request: Request): Promise
     query: { disableCookieCache: true },
   })
   if (!session) throw new HttpError(401, "unauthenticated", "Sign in to continue.")
-  if (!session.user.twoFactorEnabled) {
+  if (auth.options.plugins.some((plugin) => plugin.id === "two-factor") &&
+      !("twoFactorEnabled" in session.user && session.user.twoFactorEnabled)) {
     throw new HttpError(403, "mfa_required", "Set up your authenticator before opening the practice.")
   }
 

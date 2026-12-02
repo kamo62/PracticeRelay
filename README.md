@@ -25,18 +25,18 @@ bun run dev
 
 ### Sign in to the local demo
 
-Open [PracticeRelay](http://127.0.0.1:3000/) and use the email for the workspace you want. The shared demo password is `Synthetic-practice-demo-2026`.
+Open [PracticeRelay](http://127.0.0.1:3000/) and sign in with the account for the workspace you want.
 
-| Workspace | Demo email |
-| --- | --- |
-| Reception | `reception@practice-relay.test` |
-| Doctor | `gp@practice-relay.test` |
-| Dentist | `dentist@practice-relay.test` |
-| Finance admin | `finance@practice-relay.test` |
+| Workspace | Demo email | Demo password |
+| --- | --- | --- |
+| Reception | `receptionist@receptionist.com` | `receptionist` |
+| Doctor | `doctor@doctor.com` | `doctor` |
+| Dentist | `dentist@dentist.com` | `dentist` |
+| Finance admin | `admin@admin.com` | `admin` |
 
-On the first sign-in for each account, confirm your password and choose **Create setup key**. Add the key to your authenticator app as a time-based entry, save the backup codes, and enter the six-digit code to **Finish setup**. For later sign-ins, enter the currently displayed code from that account in your authenticator. Sign out to switch roles, or use separate browser profiles to keep several roles open.
+The example `.env` sets `POC_PASSWORD_SIGN_IN=true` for the local synthetic demo. For an existing installation, add that setting, run `bun run db:seed` to update the demo accounts in place, and restart the server. Sign out to switch roles, or use separate browser profiles to keep several roles open. The separate MFA rehearsal runs with the setting unset.
 
-The fixture also provides `cover@practice-relay.test` for a covering doctor, `manager@practice-relay.test` for team administration and `other@practice-relay.test` for checking practice isolation.
+The fixture also provides `cover@practice-relay.test` for a covering doctor, `manager@practice-relay.test` for team administration and `other@practice-relay.test` for checking practice isolation. Those three use `Synthetic-practice-demo-2026`.
 
 The default example enables the deterministic synthetic scan check. To use an installed ClamAV scanner, set `REPORT_SCAN_COMMAND` to the `clamscan` executable and remove `SYNTHETIC_TEST_SCANNER`. Uploads fail closed if scanning is unavailable. The web server binds to loopback and the practice invitations use synthetic `.test` addresses.
 

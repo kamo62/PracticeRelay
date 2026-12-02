@@ -4,8 +4,8 @@ The browser and API share an origin. Send a JSON object for writes, unless a for
 
 ## Platform (main thread)
 
-- `GET /api/session` → `{ actor: Actor }`. Unauthenticated → 401; password signed-in but unenrolled → 403 `mfa_required`.
-- `/api/auth/*` → Better Auth email/password and TOTP endpoints. The React client can use `createAuthClient`/twoFactorClient. After first password sign-in, call twoFactor.enable({password}), show the returned setup key (secret from the totpURI) and verify the authenticator code. On subsequent sign-ins, do the verification when Better Auth returns twoFactorRedirect. Support sign-out. Public registration is closed.
+- `GET /api/session` → `{ actor: Actor }`. Unauthenticated → 401. When MFA is enabled, a password sign-in without enrolment → 403 `mfa_required`.
+- `/api/auth/*` → Better Auth sign-in and sign-out. The local synthetic POC uses email and password with `POC_PASSWORD_SIGN_IN=true`. In the MFA rehearsal, call `twoFactor.enable({password})` after the first password sign-in and verify the authenticator code. On subsequent sign-ins, verify the code when Better Auth returns `twoFactorRedirect`. Public registration is closed in both modes.
 - `GET /api/team/members` → `{ members: {userId, name, roles, profession, revoked}[] }` (manager).
 - `GET /api/clinicians` → `{ clinicians: Clinician[] }` with active clinicians in the caller's practice for role-authorised assignment.
 - `POST /api/team/invitations` body `{email,name,roles,profession?}` → `{token}` (manager, synthetic token handoff by copy). The clinician role supports `doctor` and `dentist`. Existing clinician accounts default to doctor. The session and clinician directory carry the resolved profession.

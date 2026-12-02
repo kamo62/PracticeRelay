@@ -11,17 +11,25 @@ function localDate(date: Date) {
   }).format(date)
 }
 
-export async function seedWorkflow(db: Pool, reports: ReportStorage, practiceId: string) {
+export async function seedWorkflow(
+  db: Pool, reports: ReportStorage, practiceId: string,
+  staffEmails: Record<"doctor" | "dentist" | "cover" | "desk" | "manager", string>,
+) {
   const { rows: staff } = await db.query<Actor>(
     `SELECT m.user_id AS "userId", m.name, u.email, p.name AS "practiceName", m.practice_id AS "practiceId", m.roles
      FROM membership m JOIN "user" u ON u.id = m.user_id JOIN practice p ON p.id = m.practice_id
      WHERE m.practice_id = $1 AND m.revoked_at IS NULL`, [practiceId],
   )
-  const doctor = staff.find(({ email }) => email.startsWith("gp@"))!
-  const dentist = staff.find(({ email }) => email.startsWith("dentist@"))!
-  const cover = staff.find(({ email }) => email.startsWith("cover@"))!
-  const desk = staff.find(({ email }) => email.startsWith("reception@"))!
-  const manager = staff.find(({ email }) => email.startsWith("manager@"))!
+  function member(email: string) {
+    const actor = staff.find((user) => user.email === email)
+    if (!actor) throw new Error(`Missing seeded member ${email}.`)
+    return actor
+  }
+  const doctor = member(staffEmails.doctor)
+  const dentist = member(staffEmails.dentist)
+  const cover = member(staffEmails.cover)
+  const desk = member(staffEmails.desk)
+  const manager = member(staffEmails.manager)
 
   async function send<T>(actor: Actor, route: string, method = "GET", fields?: object | FormData) {
     const req = new Request(new URL(route, "http://127.0.0.1"), {

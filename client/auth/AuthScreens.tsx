@@ -87,7 +87,7 @@ export function SignIn({ mfaRequired, onSignedIn }: { mfaRequired: boolean; onSi
   }
 
   return (
-    <AuthFrame title="Sign in to PracticeRelay" intro={<p>Use the account your practice manager invited.</p>}>
+    <AuthFrame title="Sign in to PracticeRelay">
       <form className="stack" onSubmit={submitPassword}>
         <Field label="Email">
           {(id) => (

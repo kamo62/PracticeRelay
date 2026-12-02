@@ -21,6 +21,7 @@ export function appConfig() {
     baseURL: url.origin,
     port: Number(url.port || 80),
     secret,
+    pocSignIn: process.env.POC_PASSWORD_SIGN_IN === "true",
     reportKey,
     reportPath: resolve(process.env.REPORT_STORAGE_PATH ?? ".data/reports"),
     scanner: process.env.REPORT_SCAN_COMMAND,

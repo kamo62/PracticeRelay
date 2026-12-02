@@ -52,6 +52,15 @@ The default example enables the deterministic synthetic scan check. To use an in
 
 The Finance workspace tracks balances and records collections against invoices accepted by the mock biller. It records payments, refunds and reversals made through another channel.
 
+## Rehearse a consultation
+
+1. Sign in as the doctor and choose Amahle Dube in today's agenda. Read the most recent signed note in the patient file beside the visit. The current-time marker and delay badges update with the diary. The delay badge uses the longest wait past a booked start or overrun past the current consult's end.
+2. Check in the patient through reception. In the Consulting room, start the visit and confirm the patient's stated name and date of birth. Record the reason, history, observations, assessment, plan and any review date. In the Dental room, use the tooth chart to select permanent or primary teeth and attach findings to teeth, surfaces or other oral sites.
+3. For recording, use synthetic audio. Confirm the patient's agreement in the demo and click **Confirm consent and start**. Allow microphone access in the browser. Pause or resume as needed, then click **Stop recording** and **Save recording**. Open the same visit to load playback. The assigned clinician can withdraw consent to disable playback and remove the saved audio.
+4. Save the clinical draft, review it and sign. Open the patient's prior notes to see the signed revision on subsequent visits. Any amendment needs a reason and preserves the signed original.
+
+The local demo saves one encrypted recording per consent grant, up to 30 minutes or 10 MB. Unsaved audio stays in the open browser tab until it is saved or discarded. Playback is available from its encounter. Transcription, AI-generated notes, prescribing and real-patient recording remain outside this demo.
+
 ## Verification
 
 ```sh

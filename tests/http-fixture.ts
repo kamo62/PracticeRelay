@@ -9,16 +9,16 @@ export const demoPassword = "Synthetic-practice-demo-2026"
 
 export function client(app: ReturnType<typeof createApp>) {
   const cookies = new Map<string, string>()
-  return async (path: string, method = "GET", body?: object | FormData, extras?: HeadersInit) => {
+  return async (path: string, method = "GET", body?: object | FormData | Blob, extras?: HeadersInit) => {
     const headers = new Headers(extras)
     const cookie = Array.from(cookies, ([key, value]) => `${key}=${value}`).join("; ")
     if (cookie) headers.set("Cookie", cookie)
     if (method !== "GET" && !headers.has("Origin")) headers.set("Origin", origin)
-    if (body && !(body instanceof FormData)) headers.set("Content-Type", "application/json")
+    if (body && !(body instanceof FormData) && !(body instanceof Blob)) headers.set("Content-Type", "application/json")
     const response = await app.fetch(new Request(new URL(path, origin), {
       method,
       headers,
-      body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+      body: body instanceof FormData || body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body),
     }))
     for (const entry of response.headers.getSetCookie()) {
       const [pair] = entry.split(";")

@@ -1,11 +1,11 @@
 {
   "name": "practice-relay",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": { "bun": ">=1.3.10" },
   "scripts": {
-    "dev": "bun --hot server/index.ts --dev",
+    "dev": "bun --watch server/index.ts",
     "start": "bun server/index.ts",
     "build": "bun build ./client/index.html --outdir ./dist --production",
     "check": "tsc --noEmit",

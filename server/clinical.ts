@@ -1,10 +1,12 @@
 import { HttpError, type Context } from "./platform"
+import { handleRecording } from "./clinical/recording"
 import {
   confirmEncounterIdentity,
   exportEncounterNote,
   exportPatientChart,
   getEncounterNote,
   getPatientChart,
+  previewAppointmentChart,
   saveEncounterNote,
   signEncounterNote,
   updateNoteFiling,
@@ -52,6 +54,7 @@ export async function handleClinical(
 
   // Encounter identity & clinical note routes
   if (resource === "encounters" && p1) {
+    if (p2 === "recording" && segments.length <= 5) return handleRecording(request, context, p1, p3)
     if (segments.length === 4 && p2 === "identity" && method === "POST") {
       return confirmEncounterIdentity(request, context, p1)
     }
@@ -68,6 +71,9 @@ export async function handleClinical(
   }
 
   // Longitudinal patient chart & summary routes
+  if (resource === "appointments" && p1 && segments.length === 4 && p2 === "chart" && method === "GET") {
+    return previewAppointmentChart(context, p1)
+  }
   if (resource === "patients" && p1) {
     if (segments.length === 4 && p2 === "chart" && method === "GET") {
       return getPatientChart(context, p1)

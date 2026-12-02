@@ -1863,6 +1863,111 @@ textarea {
   gap: 1.1rem;
 }
 
+.consultation-form {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.consultation-step {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
+}
+
+.consultation-step h4 {
+  color: var(--brand-strong);
+  font-size: 0.9rem;
+  margin: 0 0 0.1rem;
+}
+
+.consultation-step textarea { resize: vertical; }
+
+.consultation-observations, .consultation-charges {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
+  background: var(--sunk);
+  padding: 0.65rem;
+}
+
+.consultation-observations summary, .consultation-charges summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.consultation-charges > .section, .measurement-grid { margin-top: 0.65rem; }
+
+.measurement-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: 0.6rem;
+}
+
+.dental-chart, .dental-finding {
+  display: grid;
+  gap: 0.55rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
+  background: var(--sunk);
+  padding: 0.65rem;
+  min-width: 0;
+}
+
+.dental-heading, .tooth-orientation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dental-chart h5 { margin: 0; font-size: 0.88rem; }
+.tooth-scroll { overflow-x: auto; padding: 0.2rem; }
+.tooth-orientation { color: var(--ink-soft); font-size: 0.77rem; }
+
+.tooth-arch {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+  margin: 0.35rem auto;
+}
+
+.tooth-arch button {
+  width: 1.55rem;
+  height: 2rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 0.55rem 0.55rem 0.3rem 0.3rem;
+  color: var(--ink);
+  background: var(--surface);
+  font: 600 0.72rem var(--font);
+  cursor: pointer;
+}
+
+.tooth-arch + .tooth-arch button { border-radius: 0.3rem 0.3rem 0.55rem 0.55rem; }
+.tooth-arch .tooth-recorded { background: var(--brand-tint); border-color: var(--brand); }
+.tooth-arch button[aria-pressed="true"] { background: var(--brand-strong); color: white; }
+.dental-chart .btn[aria-pressed="true"] { border-color: var(--brand); }
+.dental-finding { background: var(--surface); }
+.prior-consultation { display: grid; gap: 0.35rem; }
+.prior-consultation p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.agenda-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
+.agenda-now {
+  color: var(--brand-strong);
+  border-top: 2px solid var(--brand);
+  font-size: 0.76rem;
+  font-weight: 650;
+  margin: 0.5rem 0 0.2rem;
+  padding-top: 0.2rem;
+}
+.agenda-delay { grid-column: 1 / -1; color: var(--t-waiting); text-align: left; font-size: 0.76rem; }
+.myday-row .num small { display: block; color: var(--ink-soft); font-size: 0.7rem; font-weight: 500; }
+.recording-panel { border: 1px solid var(--rule); border-radius: var(--radius-m); padding: 0.75rem; background: var(--sunk); }
+.recording-panel audio { width: 100%; }
+
 .identity {
   display: flex;
   flex-direction: column;

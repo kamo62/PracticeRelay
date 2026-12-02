@@ -1,13 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react"
 import type { Note, Patient } from "../../shared/api"
+import { consultationText, type Consultation } from "../../shared/consultation"
 import { Badge, Button, ConfirmDialog, ErrorNote, Field, InfoNote, Loading, Section, useToast } from "../components/ui"
 import { api, ApiError } from "../lib/api"
 import { patientName } from "../lib/format"
 import { useAction, useLoad } from "../lib/hooks"
 import { formatCivilDate, practiceDateTime } from "../lib/time"
+import { ConsultationForm } from "./ConsultationForm"
+import { RecordingPanel, type CapturePhase } from "./RecordingPanel"
 
-const TEMPLATE = "Reason for visit:\n\nSubjective:\n\nObjective:\n\nAssessment:\n\nPlan:\n"
-const DENTAL_TEMPLATE = "Reason for visit:\n\nDental and relevant medical history:\n\nExamination and findings (tooth or site, surface):\n\nAssessment:\n\nTreatment performed and consent recorded:\n\nTreatment plan and follow-up:\n"
+type NoteContent = { consultation: Consultation } | { text: string }
+
+function noteContent(note: Note | null, kind: Consultation["kind"]): NoteContent {
+  if (note) return note.consultation ? { consultation: note.consultation } : { text: note.text }
+  return { consultation: {
+    kind, reason: "", history: "", examination: "", assessment: "", treatment: "",
+    plan: "", followUp: "", reviewBy: "", observations: {}, dentalFindings: [],
+  } }
+}
 
 const filingLabel = {
   pending: { label: "Filing not confirmed", tone: "waiting" as const },
@@ -24,36 +34,42 @@ export function EncounterRecord({
   patient,
   dental,
   onSigned,
+  onUnsaved,
+  ongoing,
+  onCapture,
 }: {
   encounterId: string
   patient: Patient
   dental: boolean
   onSigned: () => void
+  onUnsaved: (dirty: boolean) => void
+  ongoing: boolean
+  onCapture: (phase: CapturePhase) => void
 }) {
   const loaded = useLoad(() => api.note(encounterId), [encounterId])
-  // Text rescued from a stale save survives reloading the latest revision.
-  const [rescued, setRescued] = useState<string | null>(null)
+  const [rescued, setRescued] = useState<NoteContent | null>(null)
   if (!loaded.data) return loaded.error ? <ErrorNote error={loaded.error} /> : <Loading label="Opening the note" />
   return (
     <>
       {!loaded.data.identityConfirmed ? (
         <IdentityConfirm encounterId={encounterId} patient={patient} onConfirmed={() => void loaded.reload()} />
       ) : (
-        <InfoNote tone="ok">
-          <p>Identity confirmed against the chart for this visit.</p>
-        </InfoNote>
+        <>
+          <InfoNote tone="ok">Identity confirmed for this visit.</InfoNote>
+          <RecordingPanel encounterId={encounterId} ongoing={ongoing} onPhase={onCapture} />
+        </>
       )}
       <NoteEditor
         key={`${encounterId}-${loaded.data.note?.revision ?? "new"}-${loaded.data.note?.status ?? ""}`}
         encounterId={encounterId}
         note={loaded.data.note}
         identityConfirmed={loaded.data.identityConfirmed}
-        template={dental ? DENTAL_TEMPLATE : TEMPLATE}
-        label={dental ? "Dental note" : "Consultation note"}
+        kind={dental ? "dental" : "medical"}
         reload={loaded.reload}
         onSigned={onSigned}
         rescued={rescued}
         onRescue={setRescued}
+        onUnsaved={onUnsaved}
       />
     </>
   )
@@ -115,25 +131,25 @@ function NoteEditor({
   encounterId,
   note,
   identityConfirmed,
-  template,
-  label,
+  kind,
   reload,
   onSigned,
   rescued,
   onRescue,
+  onUnsaved,
 }: {
   encounterId: string
   note: Note | null
   identityConfirmed: boolean
-  template: string
-  label: string
+  kind: Consultation["kind"]
   reload: () => Promise<void>
   onSigned: () => void
-  rescued: string | null
-  onRescue: (text: string | null) => void
+  rescued: NoteContent | null
+  onRescue: (content: NoteContent | null) => void
+  onUnsaved: (dirty: boolean) => void
 }) {
   const signed = note?.status === "signed"
-  const [text, setText] = useState(note ? note.text : template)
+  const [draft, setDraft] = useState(() => noteContent(note, kind))
   const [amending, setAmending] = useState(false)
   const [reason, setReason] = useState("")
   const [saved, setSaved] = useState<Note | null>(note)
@@ -141,28 +157,40 @@ function NoteEditor({
   const action = useAction()
   const toast = useToast()
   const editable = !signed || amending
-  const baseline = amending && note ? note.text : saved ? saved.text : template
-  const dirty = editable && text !== baseline && text.trim() !== ""
   const current = saved ?? note
+  const dirty = editable && JSON.stringify(draft) !== JSON.stringify(noteContent(current, kind))
+  const displayText = "consultation" in draft ? consultationText(draft.consultation) : draft.text
+  const incompleteFinding = "consultation" in draft && draft.consultation.dentalFindings.some(
+    (row) => !row.finding.trim() || (!row.tooth && !row.site.trim()),
+  )
+  const canSave = identityConfirmed && dirty && Boolean(displayText.trim()) && !incompleteFinding && (!amending || Boolean(reason.trim()))
 
   useEffect(() => {
-    if (!dirty) return
+    onUnsaved(dirty || Boolean(rescued) || action.pending === "save")
+    return () => onUnsaved(false)
+  }, [dirty, rescued, action.pending, onUnsaved])
+
+  useEffect(() => {
+    if (!dirty && !rescued) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
-  }, [dirty])
+  }, [dirty, rescued])
 
   const save = async () => {
+    if (!canSave || action.pending) return
     const isAmendment = amending && signed
     const result = await action.run("save", () =>
       api.saveNote(encounterId, {
         revision: current?.revision ?? null,
-        text,
+        ...draft,
         ...(isAmendment ? { amendmentReason: reason.trim() } : {}),
       }),
     )
     if (result) {
       setSaved(result)
+      setDraft(noteContent(result, kind))
+      onRescue(null)
       toast(isAmendment ? `Amendment saved as draft revision ${result.revision}` : `Draft saved, revision ${result.revision}`)
       if (isAmendment) await reload()
     }
@@ -179,7 +207,22 @@ function NoteEditor({
     }
   }
 
-  const stale = action.error instanceof ApiError && action.error.status === 409
+  const stale = action.error instanceof ApiError && ["stale_revision", "consultation_format_changed", "already_signed"].includes(action.error.code)
+  const rescue = rescued ? (
+    <details className="conflict-copy" open>
+      <summary>Unsubmitted changes from this session</summary>
+      <pre className="note-text">{"consultation" in rescued ? consultationText(rescued.consultation) : rescued.text}</pre>
+      <div className="row-actions">
+        {editable && ("consultation" in rescued) === ("consultation" in draft) && (
+          <Button size="sm" onClick={() => {
+            setDraft(rescued)
+            onRescue(null)
+          }}>Restore as draft</Button>
+        )}
+        <Button size="sm" variant="quiet" onClick={() => onRescue(null)}>Discard copy</Button>
+      </div>
+    </details>
+  ) : null
 
   if (signed && !amending && note) {
     return (
@@ -197,6 +240,7 @@ function NoteEditor({
           {note.amendmentReason ? `. Amendment reason: ${note.amendmentReason}` : ""}
         </p>
         <pre className="note-text">{note.text}</pre>
+        {rescue}
         <Filing encounterId={encounterId} note={note} reload={reload} />
         <div className="row-actions">
           <a className="btn btn-secondary btn-sm" href={api.noteExportUrl(encounterId, note.revision, "pdf")} download>
@@ -212,11 +256,11 @@ function NoteEditor({
 
   return (
     <Section
-      title={amending ? `Amend signed revision ${note?.revision}` : current ? `Draft note, revision ${current.revision}` : "New note"}
+      title={amending ? `Amend signed revision ${note?.revision}` : kind === "dental" ? "Dental consultation" : "Consultation record"}
       headingLevel={3}
       actions={
         <span className="save-state" role="status">
-          {action.pending === "save" ? "Saving" : dirty ? "Unsaved changes" : current ? "Saved" : "Not saved yet"}
+          {action.pending === "save" ? "Saving" : dirty ? "Unsaved changes" : current ? `Draft revision ${current.revision} saved` : null}
         </span>
       }
     >
@@ -226,33 +270,29 @@ function NoteEditor({
           {(id, d) => <input id={id} aria-describedby={d} required value={reason} onChange={(e) => setReason(e.target.value)} />}
         </Field>
       ) : null}
-      <label className="sr-only" htmlFor={`note-${encounterId}`}>
-        {label}
-      </label>
-      <textarea
-        id={`note-${encounterId}`}
-        className="note-editor"
-        value={text}
-        readOnly={!identityConfirmed}
-        aria-readonly={!identityConfirmed}
-        spellCheck
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-            e.preventDefault()
-            if (identityConfirmed && dirty && (!amending || reason.trim())) void save()
-          }
-        }}
-      />
+      <div onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+          event.preventDefault()
+          void save()
+        }
+      }}>
+        {"consultation" in draft ? (
+          <ConsultationForm value={draft.consultation} onChange={(consultation) => setDraft({ consultation })} disabled={!identityConfirmed || action.pending === "save"} />
+        ) : (
+          <Field label={kind === "dental" ? "Dental note" : "Consultation note"}>
+            {(id) => <textarea id={id} className="note-editor" value={draft.text} readOnly={!identityConfirmed || action.pending === "save"} onChange={(event) => setDraft({ text: event.target.value })} />}
+          </Field>
+        )}
+      </div>
+      {incompleteFinding && <p className="small muted">Complete or remove each open tooth or oral site finding before saving.</p>}
       {stale ? (
         <div className="note note-error" role="alert">
-          <p>A newer revision of this note was saved elsewhere. Your text is still in the editor. Load the latest version to continue.</p>
+          <p>A newer revision was saved elsewhere. Load the latest version to compare it with your changes.</p>
           <div className="row-actions">
             <Button
               size="sm"
               onClick={async () => {
-                // Keep a copy of the typed text so the clinician can merge it into the latest revision.
-                onRescue(text)
+                if (dirty) onRescue(draft)
                 action.clear()
                 await reload()
               }}
@@ -264,33 +304,20 @@ function NoteEditor({
       ) : (
         <ErrorNote error={action.error} onDismiss={action.clear} />
       )}
-      {rescued && rescued !== text ? (
-        <details className="conflict-copy" open>
-          <summary>Your text from the save that was not accepted</summary>
-          <pre className="note-text">{rescued}</pre>
-          <div className="row-actions">
-            <Button size="sm" onClick={() => setText(rescued)}>
-              Replace editor text with this copy
-            </Button>
-            <Button size="sm" variant="quiet" onClick={() => onRescue(null)}>
-              Discard copy
-            </Button>
-          </div>
-        </details>
-      ) : null}
+      {rescue}
       <div className="row-actions">
         {amending ? (
           <Button
             onClick={() => {
               setAmending(false)
-              setText(note?.text ?? "")
+              setDraft(noteContent(note, kind))
               action.clear()
             }}
           >
             Discard amendment
           </Button>
         ) : null}
-        <Button onClick={() => void save()} pending={action.pending === "save"} disabled={!identityConfirmed || !dirty || (amending && !reason.trim())} shortcut="Ctrl+S">
+        <Button onClick={() => void save()} pending={action.pending === "save"} disabled={!canSave} shortcut="Ctrl+S">
           Save draft
         </Button>
         {!amending ? (
@@ -312,7 +339,7 @@ function NoteEditor({
         onConfirm={() => void sign()}
         onCancel={() => setConfirmSign(false)}
       >
-        <p>You are signing the exact text saved as revision {current?.revision}. Any later change needs an amendment with a reason.</p>
+        <p>You are signing the clinical record saved as revision {current?.revision}. Any later change needs an amendment with a reason.</p>
       </ConfirmDialog>
     </Section>
   )

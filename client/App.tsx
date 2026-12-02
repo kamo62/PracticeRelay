@@ -3,7 +3,8 @@ import type { Actor, Role } from "../shared/api"
 import { AcceptInvitation, SignIn } from "./auth/AuthScreens"
 import { CheckoutWorkspace } from "./checkout/Checkout"
 import { ConsultingRoom } from "./consult/ConsultingRoom"
-import { Button, Kbd, Loading, ToastProvider } from "./components/ui"
+import { Button, Kbd, Loading, ToastProvider, useToast } from "./components/ui"
+import type { CapturePhase } from "./consult/RecordingPanel"
 import { FrontDesk } from "./frontdesk/FrontDesk"
 import { FinanceWorkspace } from "./finance/Finance"
 import { api, ApiError, SESSION_EVENT } from "./lib/api"
@@ -133,7 +134,9 @@ function Shell({
   const available = workspacesFor(actor)
   const landing = LANDING.find(([role]) => actor.roles.includes(role))?.[1] ?? available[0]?.id
   const requested = path.replace(/^\//, "") as WorkspaceId
-  const current = available.find((w) => w.id === requested) ?? available.find((w) => w.id === landing)
+  const [capture, setCapture] = useState<CapturePhase>("idle")
+  const toast = useToast()
+  const current = available.find((w) => w.id === (capture === "idle" ? requested : "consult")) ?? available.find((w) => w.id === landing)
   const [helpOpen, setHelpOpen] = useState(false)
   const mainRef = useRef<HTMLElement>(null)
 
@@ -150,6 +153,10 @@ function Shell({
   )
 
   const signOut = async () => {
+    if (capture !== "idle") {
+      toast("Save or discard the recording before signing out.", "error")
+      return
+    }
     await authClient.signOut()
     window.location.hash = "/"
     window.location.reload()
@@ -208,7 +215,7 @@ function Shell({
         ) : current.id === "frontdesk" ? (
           <FrontDesk actor={actor} params={params} />
         ) : current.id === "consult" ? (
-          <ConsultingRoom actor={actor} />
+          <ConsultingRoom actor={actor} capture={capture} onCapture={setCapture} />
         ) : current.id === "checkout" ? (
           <CheckoutWorkspace actor={actor} />
         ) : current.id === "finance" ? (

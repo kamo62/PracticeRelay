@@ -5,34 +5,38 @@ import { api } from "../lib/api"
 import { reportStatus } from "../lib/format"
 import { useAction, useLoad } from "../lib/hooks"
 import { formatCivilDate, practiceDateOf, practiceDateTime } from "../lib/time"
+import { PriorConsultation } from "./ConsultationForm"
 
 /** The longitudinal file. Loaded only when a clinician opens a visit, never with the diary. */
-export function ChartPanel({ patientId, encounterId, refreshKey }: { patientId: string; encounterId: string | null; refreshKey?: number }) {
-  const loaded = useLoad(() => api.chart(patientId), [patientId, refreshKey])
+export function ChartPanel({ patientId, encounterId, appointmentPreview, refreshKey }: {
+  patientId: string; encounterId: string | null; appointmentPreview?: string; refreshKey?: number
+}) {
+  const loaded = useLoad(() => appointmentPreview ? api.appointmentChart(appointmentPreview) : api.chart(patientId), [patientId, appointmentPreview, refreshKey])
   const [editing, setEditing] = useState(false)
   if (!loaded.data) return loaded.error ? <ErrorNote error={loaded.error} /> : <Loading label="Opening the patient file" />
   const chart = loaded.data
-  const signed = chart.notes.filter((n) => n.status === "signed").sort((a, b) => (b.signedAt ?? "").localeCompare(a.signedAt ?? ""))
+  const signed = chart.notes.filter((note) => note.status === "signed")
+  const prior = signed.find((note) => note.encounterId !== encounterId)
   return (
     <div className="chart">
       <header className="chart-head">
         <h2>Patient file</h2>
-        <a className="btn btn-quiet btn-sm" href={api.chartExportUrl(patientId)} download>
-          <span>Export file</span>
-        </a>
+        {!appointmentPreview && (
+          <a className="btn btn-quiet btn-sm" href={api.chartExportUrl(patientId)} download><span>Export file</span></a>
+        )}
       </header>
       <Section
         title="Clinical summary"
         headingLevel={3}
         actions={
-          !editing ? (
+          !appointmentPreview && !editing ? (
             <Button size="sm" onClick={() => setEditing(true)}>
               Review and verify
             </Button>
           ) : null
         }
       >
-        {editing ? (
+        {editing && !appointmentPreview ? (
           <SummaryEditor
             chart={chart}
             onCancel={() => setEditing(false)}
@@ -45,11 +49,18 @@ export function ChartPanel({ patientId, encounterId, refreshKey }: { patientId: 
           <Summary chart={chart} />
         )}
       </Section>
+      {prior && (
+        <Section title="Most recent signed prior visit" headingLevel={3}>
+          <p className="small muted">{prior.visitDate ? `Visit on ${formatCivilDate(prior.visitDate)}` : `Signed ${prior.signedAt ? practiceDateTime(prior.signedAt) : "on an unknown date"}`}</p>
+          {prior.consultation && <PriorConsultation value={prior.consultation} />}
+          <details><summary>Read signed record</summary><pre className="note-text">{prior.text}</pre></details>
+        </Section>
+      )}
       <Section title={`Signed notes (${signed.length})`} headingLevel={3}>
         {signed.length === 0 ? <Empty title="No signed notes yet" /> : <NoteHistory notes={signed} encounterId={encounterId} />}
       </Section>
       <Section title={`Reports (${chart.reports.length})`} headingLevel={3}>
-        {chart.reports.length === 0 ? <Empty title="No reports on file" /> : <ReportList reports={chart.reports} />}
+        {chart.reports.length === 0 ? <Empty title="No reports on file" /> : <ReportList reports={chart.reports} preview={Boolean(appointmentPreview)} />}
       </Section>
     </div>
   )
@@ -166,7 +177,7 @@ function NoteHistory({ notes, encounterId }: { notes: Note[]; encounterId: strin
         <li key={`${n.id}-${n.revision}`}>
           <details>
             <summary>
-              <span className="timeline-date">{n.signedAt ? formatCivilDate(practiceDateOf(n.signedAt)) : "Undated"}</span>
+              <span className="timeline-date">{n.visitDate ? formatCivilDate(n.visitDate) : n.signedAt ? formatCivilDate(practiceDateOf(n.signedAt)) : "Undated"}</span>
               <span>
                 Revision {n.revision}
                 {n.amendmentReason ? `, amended: ${n.amendmentReason}` : ""}
@@ -186,7 +197,7 @@ function NoteHistory({ notes, encounterId }: { notes: Note[]; encounterId: strin
   )
 }
 
-export function ReportList({ reports }: { reports: Report[] }) {
+export function ReportList({ reports, preview = false }: { reports: Report[]; preview?: boolean }) {
   return (
     <ul className="report-list">
       {reports.map((r) => {
@@ -206,7 +217,7 @@ export function ReportList({ reports }: { reports: Report[] }) {
             {r.studyReference ? (
               <p className="small">
                 Study {r.studyReference}
-                {r.siteUrl ? (
+                {r.siteUrl && !preview ? (
                   <>
                     {", "}
                     <a href={r.siteUrl} target="_blank" rel="noreferrer noopener">
@@ -216,7 +227,7 @@ export function ReportList({ reports }: { reports: Report[] }) {
                 ) : null}
               </p>
             ) : null}
-            {r.hasFile ? (
+            {r.hasFile && !preview ? (
               <a className="small" href={api.reportFileUrl(r.id, r.revision)} target="_blank" rel="noopener">
                 Open original (revision {r.revision})
               </a>

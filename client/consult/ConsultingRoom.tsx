@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Actor, Appointment, Day } from "../../shared/api"
 import { DayHeader } from "../components/DayHeader"
 import { Badge, Button, ConfirmDialog, Empty, ErrorNote, InfoNote, Loading, useToast } from "../components/ui"
 import { api } from "../lib/api"
 import { appointmentStatus, patientFileName, patientName } from "../lib/format"
 import { useAction, useDay, useLoad, useNow, useShortcuts } from "../lib/hooks"
-import { ageOn, formatCivilDate, practiceTime, practiceToday } from "../lib/time"
+import { ageOn, elapsedMinutes, formatCivilDate, formatDuration, practiceTime, practiceToday } from "../lib/time"
 import { waitText } from "../frontdesk/queue"
 import { ChargePanel } from "./ChargePanel"
 import { ChartPanel } from "./ChartPanel"
 import { EncounterRecord } from "./NotePanel"
+import { captureLabels, type CapturePhase } from "./RecordingPanel"
 
 function currentAndNext(mine: Appointment[]) {
   const current = mine.find((a) => a.status === "in_consultation") ?? null
@@ -19,18 +20,29 @@ function currentAndNext(mine: Appointment[]) {
   return { current, next: waiting[0] ?? null, waiting }
 }
 
-export function ConsultingRoom({ actor }: { actor: Actor }) {
+export function ConsultingRoom({ actor, capture, onCapture }: {
+  actor: Actor; capture: CapturePhase; onCapture: (phase: CapturePhase) => void
+}) {
   const dental = actor.profession === "dentist"
   const [date, setDate] = useState(practiceToday)
   const feed = useDay(date)
   const now = useNow(15000)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [leave, setLeave] = useState<{ date: string } | { id: string; focus?: boolean } | null>(null)
+  const toast = useToast()
+  const unsaved = useRef(false)
+  const onUnsaved = useCallback((dirty: boolean) => { unsaved.current = dirty }, [])
   const day = feed.day
   const mine = useMemo(
     () => (day ? day.appointments.filter((a) => a.clinicianId === actor.userId).sort((a, b) => a.startsAt.localeCompare(b.startsAt)) : []),
     [day, actor.userId],
   )
   const { current, next, waiting } = currentAndNext(mine)
+  const today = date === practiceToday(new Date(now))
+  const delay = today ? Math.max(
+    current ? elapsedMinutes(current.endsAt, now) : 0,
+    ...waiting.map((appointment) => elapsedMinutes(appointment.startsAt, now)),
+  ) : 0
 
   // Default to the patient in the room, else the next one waiting, but never override a choice the clinician made.
   useEffect(() => {
@@ -48,15 +60,34 @@ export function ConsultingRoom({ actor }: { actor: Actor }) {
     if (!visible.length) return
     const i = visible.findIndex((a) => a.id === selectedId)
     const target = visible[Math.min(Math.max(i + delta, 0), visible.length - 1)]!
-    setSelectedId(target.id)
-    document.getElementById(`mine-${target.id}`)?.focus()
+    move({ id: target.id, focus: true })
+  }
+
+  function changeView(next: NonNullable<typeof leave>) {
+    if ("date" in next) {
+      setDate(next.date)
+      setSelectedId(null)
+    } else {
+      setSelectedId(next.id)
+      if (next.focus) document.getElementById(`mine-${next.id}`)?.focus()
+    }
+  }
+
+  function move(next: NonNullable<typeof leave>) {
+    if (("date" in next ? next.date === date : next.id === selectedId)) return
+    if (capture !== "idle") {
+      toast("Stop recording and save or discard the audio before moving to another visit.", "error")
+      return
+    }
+    if (unsaved.current) setLeave(next)
+    else changeView(next)
   }
 
   const selected = mine.find((a) => a.id === selectedId) ?? null
 
   return (
     <div className="consult">
-      <DayHeader title={dental ? "Dental room" : "Consulting room"} date={date} onDate={setDate} feed={feed} />
+      <DayHeader title={dental ? "Dental room" : "Consulting room"} date={date} onDate={(day) => move({ date: day })} feed={feed} />
       {!day ? (
         feed.error ? (
           <ErrorNote error={feed.error} />
@@ -67,41 +98,55 @@ export function ConsultingRoom({ actor }: { actor: Actor }) {
         <div className="consult-body">
           <nav className="myday" aria-label="My patients today">
             <div className="now-next">
-              <NowNextCard label="With you now" appointment={current} now={now} onOpen={setSelectedId} />
-              <NowNextCard label="Next waiting" appointment={next} now={now} onOpen={setSelectedId} extra={waiting.length > 1 ? `${waiting.length - 1} more waiting` : undefined} />
+              <NowNextCard label="With you now" appointment={current} now={now} onOpen={(id) => move({ id })} />
+              <NowNextCard label="Next waiting" appointment={next} now={now} onOpen={(id) => move({ id })} extra={waiting.length > 1 ? `${waiting.length - 1} more waiting` : undefined} />
             </div>
-            <h2 className="myday-title">My day</h2>
+            <div className="agenda-head">
+              <h2 className="myday-title">Agenda</h2>
+              {today && (delay > 0
+                ? <Badge tone="alert">{formatDuration(delay)} behind</Badge>
+                : <Badge tone="done">No active delay</Badge>)}
+            </div>
             {visible.length === 0 ? (
               <Empty title="No patients booked with you" />
             ) : (
               <ul className="myday-list">
-                {visible.map((a) => {
+                {visible.map((a, index) => {
                   const status = appointmentStatus[a.status]
+                  const overrun = today && a.status === "in_consultation" ? elapsedMinutes(a.endsAt, now) : 0
+                  const lateStart = today && a.status === "arrived" ? elapsedMinutes(a.startsAt, now) : 0
+                  const showNow = today && Date.parse(a.startsAt) > now && (index === 0 || Date.parse(visible[index - 1].startsAt) <= now)
                   return (
                     <li key={a.id}>
+                      {showNow && <div className="agenda-now">Now {practiceTime(new Date(now))}</div>}
                       <button
                         id={`mine-${a.id}`}
                         type="button"
                         className={`myday-row ${a.id === selectedId ? "is-selected" : ""}`}
                         aria-current={a.id === selectedId ? "true" : undefined}
-                        onClick={() => setSelectedId(a.id)}
+                        onClick={() => move({ id: a.id })}
                       >
-                        <span className="num">{practiceTime(a.startsAt)}</span>
+                        <span className="num">{practiceTime(a.startsAt)}<small>{practiceTime(a.endsAt)}</small></span>
                         <span className="myday-name">{patientFileName(a.patient)}</span>
                         <Badge tone={status.tone}>
                           {status.label}
-                          {a.status === "arrived" && a.arrivedAt ? `, ${waitText(a, now)}` : ""}
+                          {today && a.status === "arrived" && a.arrivedAt ? `, ${waitText(a, now)}` : ""}
                         </Badge>
+                        {overrun > 0 && <span className="agenda-delay">{formatDuration(overrun)} past end</span>}
+                        {lateStart > 0 && <span className="agenda-delay">{formatDuration(lateStart)} past start</span>}
+                        {today && Date.parse(a.startsAt) < now && a.status === "booked" && <span className="agenda-delay">Not checked in</span>}
                       </button>
                     </li>
                   )
                 })}
+                {today && Date.parse(visible[visible.length - 1].startsAt) <= now && <li className="agenda-now">Now {practiceTime(new Date(now))}</li>}
               </ul>
             )}
             <WorkCounts actor={actor} />
           </nav>
           {selected ? (
-            <Encounter key={selected.id} appointment={selected} day={day} dental={dental} onChanged={feed.refresh} hasCurrent={Boolean(current && current.id !== selected.id)} />
+            <Encounter key={selected.id} appointment={selected} day={day} dental={dental} onChanged={feed.refresh}
+              capture={capture} onCapture={onCapture} onUnsaved={onUnsaved} hasCurrent={Boolean(current && current.id !== selected.id)} />
           ) : (
             <div className="encounter">
               <Empty title="Choose a patient">Select a patient from your day to open the visit.</Empty>
@@ -109,6 +154,13 @@ export function ConsultingRoom({ actor }: { actor: Actor }) {
           )}
         </div>
       )}
+      <ConfirmDialog open={Boolean(leave)} title="Leave this visit?" confirmLabel="Discard and leave"
+        danger onCancel={() => setLeave(null)} onConfirm={() => {
+          if (leave) changeView(leave)
+          setLeave(null)
+        }}>
+        <p>This visit has unsaved changes. Keep this visit open to save your draft.</p>
+      </ConfirmDialog>
     </div>
   )
 }
@@ -176,7 +228,16 @@ function WorkCounts({ actor }: { actor: Actor }) {
   )
 }
 
-function Encounter({ appointment, day, dental, onChanged, hasCurrent }: { appointment: Appointment; day: Day; dental: boolean; onChanged: () => void; hasCurrent: boolean }) {
+function Encounter({ appointment, day, dental, onChanged, capture, onCapture, onUnsaved, hasCurrent }: {
+  appointment: Appointment
+  day: Day
+  dental: boolean
+  onChanged: () => void
+  capture: CapturePhase
+  onCapture: (phase: CapturePhase) => void
+  onUnsaved: (dirty: boolean) => void
+  hasCurrent: boolean
+}) {
   const action = useAction()
   const toast = useToast()
   const [confirmEnd, setConfirmEnd] = useState(false)
@@ -185,6 +246,7 @@ function Encounter({ appointment, day, dental, onChanged, hasCurrent }: { appoin
   const p = appointment.patient
   const today = practiceToday()
   const encounterId = appointment.encounterId
+  const checkout = appointment.status === "ready_for_checkout" || appointment.status === "closed"
 
   const start = async () => {
     const done = await action.run("start", () => api.startVisit(appointment.id))
@@ -217,9 +279,7 @@ function Encounter({ appointment, day, dental, onChanged, hasCurrent }: { appoin
           </div>
           <div className="pinned-state">
             <Badge tone={status.tone}>{status.label}</Badge>
-            <span className="pinned-rec" title="Audio capture arrives in Phase 2">
-              Manual note, not recording
-            </span>
+            {capture !== "idle" && <Badge tone={capture === "recording" ? "alert" : "waiting"}>{captureLabels[capture]}</Badge>}
           </div>
           <div className="pinned-actions">
             {appointment.status === "arrived" ? (
@@ -228,7 +288,7 @@ function Encounter({ appointment, day, dental, onChanged, hasCurrent }: { appoin
               </Button>
             ) : null}
             {appointment.status === "in_consultation" ? (
-              <Button variant="primary" onClick={() => setConfirmEnd(true)}>
+              <Button variant="primary" onClick={() => setConfirmEnd(true)} disabled={capture !== "idle"}>
                 End consultation
               </Button>
             ) : null}
@@ -252,16 +312,22 @@ function Encounter({ appointment, day, dental, onChanged, hasCurrent }: { appoin
         ) : null}
         {encounterId ? (
           <div className="encounter-work">
-            <EncounterRecord encounterId={encounterId} patient={p} dental={dental} onSigned={() => setChartKey((k) => k + 1)} />
-            <ChargePanel encounterId={encounterId} checkout={appointment.status === "ready_for_checkout" || appointment.status === "closed"} />
+            <EncounterRecord encounterId={encounterId} patient={p} dental={dental} ongoing={appointment.status === "in_consultation"}
+              onCapture={onCapture} onSigned={() => setChartKey((k) => k + 1)} onUnsaved={onUnsaved} />
+            <details className="consultation-charges" open={checkout || undefined}>
+              <summary>Charges and checkout</summary>
+              <ChargePanel encounterId={encounterId} checkout={checkout} />
+            </details>
           </div>
         ) : null}
       </section>
       <aside className="chart-pane" aria-label="Patient file">
-        {!encounterId ? (
-          <Empty title="The patient file opens when you start the visit" />
-        ) : (
+        {encounterId ? (
           <ChartPanel patientId={p.id} encounterId={encounterId} refreshKey={chartKey} />
+        ) : appointment.status === "booked" || appointment.status === "arrived" ? (
+          <ChartPanel patientId={p.id} encounterId={null} appointmentPreview={appointment.id} />
+        ) : (
+          <Empty title="No clinical record for this appointment" />
         )}
       </aside>
       <ConfirmDialog

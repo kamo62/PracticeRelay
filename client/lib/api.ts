@@ -19,6 +19,8 @@ import type {
   Role,
   SchemeRequest,
 } from "../../shared/api"
+import type { Consultation } from "../../shared/consultation"
+import { recordingDisclosureVersion, type RecordingStatus } from "../../shared/recording"
 
 export class ApiError extends Error {
   constructor(
@@ -67,6 +69,8 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } }
   if (body instanceof FormData) {
+    init.body = body
+  } else if (body instanceof Blob) {
     init.body = body
   } else if (body !== undefined) {
     init.body = JSON.stringify(body)
@@ -142,6 +146,7 @@ export const api = {
   confirmIdentity: (encounterId: string, input: { firstName: string; lastName: string; birthDate: string }) =>
     request<{ confirmed: true }>("POST", `/api/encounters/${q(encounterId)}/identity`, input),
   chart: (patientId: string) => request<Chart>("GET", `/api/patients/${q(patientId)}/chart`),
+  appointmentChart: (id: string) => request<Chart>("GET", `/api/appointments/${q(id)}/chart`),
   chartExportUrl: (patientId: string) => `/api/patients/${q(patientId)}/chart/export`,
   updateSummary: (
     patientId: string,
@@ -149,12 +154,26 @@ export const api = {
   ) => request<Chart>("PUT", `/api/patients/${q(patientId)}/summary`, input),
   note: (encounterId: string) =>
     request<{ note: Note | null; identityConfirmed: boolean }>("GET", `/api/encounters/${q(encounterId)}/note`),
-  saveNote: (encounterId: string, input: { revision: number | null; text: string; amendmentReason?: string }) =>
+  saveNote: (encounterId: string, input: { revision: number | null; amendmentReason?: string } & ({ text: string } | { consultation: Consultation })) =>
     request<Note>("PUT", `/api/encounters/${q(encounterId)}/note`, input),
   signNote: (encounterId: string, revision: number) =>
     request<Note>("POST", `/api/encounters/${q(encounterId)}/note/sign`, { revision }),
   fileNote: (encounterId: string, input: { revision: number; status: "failed" | "confirmed"; reason?: string }) =>
     request<Note>("POST", `/api/encounters/${q(encounterId)}/note/filing`, input),
+  recording: (encounterId: string) => request<RecordingStatus>("GET", `/api/encounters/${q(encounterId)}/recording`),
+  setRecordingConsent: (encounterId: string, status: NonNullable<RecordingStatus["consent"]>["status"]) =>
+    request<RecordingStatus>("PUT", `/api/encounters/${q(encounterId)}/recording/consent`, { status, disclosureVersion: recordingDisclosureVersion }),
+  saveRecording: (encounterId: string, consentId: string, audio: Blob) =>
+    request<RecordingStatus>("PUT", `/api/encounters/${q(encounterId)}/recording/${q(consentId)}`, audio),
+  loadRecording: async (encounterId: string) => {
+    const response = await fetch(`/api/encounters/${q(encounterId)}/recording/file`, { cache: "no-store" })
+    if (!response.ok) {
+      const error = await toApiError(response)
+      reportSessionProblem(error)
+      throw error
+    }
+    return response.blob()
+  },
   noteExportUrl: (encounterId: string, revision: number, format: "pdf" | "text") =>
     `/api/encounters/${q(encounterId)}/note/export?revision=${revision}&format=${format}`,
 

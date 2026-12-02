@@ -12,7 +12,7 @@ const app = createApp(db, { ...config, reports })
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: config.port,
-  development: Bun.argv.includes("--dev"),
+  development: false,
   maxRequestBodySize: 12 * 1024 * 1024,
   routes: {
     "/": homepage,

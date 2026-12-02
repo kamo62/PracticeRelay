@@ -1,4 +1,5 @@
 import type { Chart, FilingStatus, Note, Patient } from "../../shared/api"
+import { consultationText, type Consultation } from "../../shared/consultation"
 import { audit, type Context, HttpError, type Query, readJson, transaction } from "../platform"
 import {
   auditDenial,
@@ -16,8 +17,8 @@ import {
   parseStringArray,
   parseUuid,
   requireRoleAudited,
-  sha256Hex,
 } from "./common"
+import { noteContentHash, parseConsultation } from "./consultation"
 import {
   buildVerifiedChartExport,
   renderSignedNotePdf,
@@ -49,6 +50,8 @@ interface NoteRow {
   id: string
   encounter_id: string
   text: string
+  consultation: Consultation | null
+  visit_date?: string | null
   revision: number
   status: "draft" | "signed"
   amendment_reason: string | null
@@ -71,6 +74,8 @@ function mapNoteRow(row: NoteRow): Note {
     id: row.id,
     encounterId: row.encounter_id,
     text: row.text,
+    ...(row.consultation ? { consultation: row.consultation } : {}),
+    ...(row.visit_date ? { visitDate: row.visit_date } : {}),
     revision: row.revision,
     status: row.status,
     amendmentReason: row.amendment_reason,
@@ -102,13 +107,16 @@ async function buildChart(db: Query, practiceId: string, patientRow: PatientRow)
     [practiceId, patientRow.id],
   )
   const notesRes = await db.query<NoteRow>(
-    `SELECT id, encounter_id, text, revision, status, amendment_reason,
-            signed_at, signed_by_name, filing_status
-       FROM clinical_note_revision
-      WHERE practice_id = $1
-        AND patient_id = $2
-        AND status = 'signed'
-      ORDER BY signed_at DESC, revision DESC`,
+    `SELECT n.id, n.encounter_id, n.text, n.consultation, n.revision, n.status, n.amendment_reason,
+            n.signed_at, n.signed_by_name, n.filing_status,
+            (a.starts_at AT TIME ZONE 'Africa/Johannesburg')::date::text AS visit_date
+       FROM clinical_note_revision n
+       JOIN encounter e ON e.practice_id = n.practice_id AND e.id = n.encounter_id
+       LEFT JOIN appointment a ON a.practice_id = e.practice_id AND a.id = e.appointment_id
+      WHERE n.practice_id = $1
+        AND n.patient_id = $2
+        AND n.status = 'signed'
+      ORDER BY a.starts_at DESC NULLS LAST, n.signed_at DESC, n.revision DESC`,
     [practiceId, patientRow.id],
   )
   const reports = await fetchPatientReports(db, practiceId, patientRow.id)
@@ -127,6 +135,17 @@ async function buildChart(db: Query, practiceId: string, patientRow: PatientRow)
     notes: notesRes.rows.map(mapNoteRow),
     reports,
   }
+}
+
+async function encounterIdentityConfirmed(db: Query, practiceId: string, encounterId: string, patientId: string) {
+  const { rows } = await db.query<{ confirmed: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM encounter_identity_confirmation
+        WHERE practice_id = $1 AND encounter_id = $2 AND patient_id = $3
+     ) AS confirmed`,
+    [practiceId, encounterId, patientId],
+  )
+  return rows[0].confirmed
 }
 
 export async function confirmEncounterIdentity(
@@ -219,6 +238,26 @@ export async function getPatientChart(context: Context, rawPatientId: string): P
 
   const chart = await buildChart(db, actor.practiceId, patient)
   await audit(db, actor, "chart.viewed", "patient", patientId)
+  return Response.json(chart)
+}
+
+export async function previewAppointmentChart(context: Context, rawAppointmentId: string): Promise<Response> {
+  const { actor, db } = context
+  const id = parseUuid(rawAppointmentId, "appointmentId")
+  await requireRoleAudited(db, actor, "appointment_chart", id, "clinician")
+  const { rows: [patient] } = await db.query<PatientRow>(
+    `SELECT p.id, p.first_name, p.last_name, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date
+     FROM appointment a
+     JOIN patient p ON p.practice_id = a.practice_id AND p.id = a.patient_id
+     WHERE a.practice_id = $1 AND a.id = $2 AND a.clinician_id = $3 AND a.status IN ('booked', 'arrived')`,
+    [actor.practiceId, id, actor.userId],
+  )
+  if (!patient) {
+    await auditDenial(db, actor, "appointment_chart", id)
+    throw new HttpError(404, "not_found", "The patient file is unavailable for this appointment.")
+  }
+  const chart = await buildChart(db, actor.practiceId, patient)
+  await audit(db, actor, "chart.previewed", "appointment", id)
   return Response.json(chart)
 }
 
@@ -321,16 +360,10 @@ export async function getEncounterNote(context: Context, rawEncounterId: string)
     throw new HttpError(403, "forbidden", "Only the assigned clinician can open drafts for this encounter.")
   }
 
-  const [identityRes, noteRes] = await Promise.all([
-    db.query<{ confirmed: boolean }>(
-      `SELECT EXISTS (
-         SELECT 1 FROM encounter_identity_confirmation
-          WHERE practice_id = $1 AND encounter_id = $2 AND patient_id = $3
-       ) AS confirmed`,
-      [actor.practiceId, encounterId, enc.patient_id],
-    ),
+  const [identityConfirmed, noteRes] = await Promise.all([
+    encounterIdentityConfirmed(db, actor.practiceId, encounterId, enc.patient_id),
     db.query<NoteRow>(
-      `SELECT id, encounter_id, text, revision, status, amendment_reason,
+      `SELECT id, encounter_id, text, consultation, revision, status, amendment_reason,
               signed_at, signed_by_name, filing_status
          FROM clinical_note_revision
         WHERE practice_id = $1 AND encounter_id = $2
@@ -342,7 +375,7 @@ export async function getEncounterNote(context: Context, rawEncounterId: string)
 
   return Response.json({
     note: noteRes.rows[0] ? mapNoteRow(noteRes.rows[0]) : null,
-    identityConfirmed: Boolean(identityRes.rows[0]?.confirmed),
+    identityConfirmed,
   })
 }
 
@@ -357,10 +390,14 @@ export async function saveEncounterNote(
 
   const body = await readJson<Record<string, unknown>>(request)
   const expectedRevision = parseNullableRevision(body.revision, "revision")
-  const text = parseNonEmptyString(body.text, "text", 100_000)
+  if (body.consultation !== undefined && body.text !== undefined) {
+    throw new HttpError(422, "invalid_input", "Send structured consultation fields or note text.")
+  }
+  const consultation = body.consultation === undefined ? null : parseConsultation(body.consultation)
+  const text = parseNonEmptyString(consultation ? consultationText(consultation) : body.text, "note", 100_000)
   const amendmentReason = parseOptionalString(body.amendmentReason, "amendmentReason", 1000)
 
-  let denied = false
+  let auditOutsideAction: string | null = null
   try {
     const note = await transaction(db, async (tx) => {
       const encRes = await tx.query<{ id: string; patient_id: string; clinician_id: string }>(
@@ -372,16 +409,20 @@ export async function saveEncounterNote(
       )
       const enc = encRes.rows[0]
       if (!enc) {
-        denied = true
+        auditOutsideAction = "access.denied"
         throw new HttpError(404, "not_found", "The requested encounter is unavailable.")
       }
       if (enc.clinician_id !== actor.userId) {
-        denied = true
+        auditOutsideAction = "access.denied"
         throw new HttpError(403, "forbidden", "Only the assigned clinician can edit this encounter note.")
+      }
+      if (!await encounterIdentityConfirmed(tx, actor.practiceId, encounterId, enc.patient_id)) {
+        auditOutsideAction = "note.save_blocked_identity"
+        throw new HttpError(409, "identity_not_confirmed", "Confirm patient identity before recording consultation findings.")
       }
 
       const latestRes = await tx.query<NoteRow>(
-        `SELECT id, encounter_id, text, revision, status, amendment_reason,
+        `SELECT id, encounter_id, text, consultation, revision, status, amendment_reason,
                 signed_at, signed_by_name, filing_status
            FROM clinical_note_revision
           WHERE practice_id = $1 AND encounter_id = $2
@@ -390,6 +431,9 @@ export async function saveEncounterNote(
         [actor.practiceId, encounterId],
       )
       const latest = latestRes.rows[0] ?? null
+      if (!latest?.consultation && consultation && consultation.kind !== (actor.profession === "dentist" ? "dental" : "medical")) {
+        throw new HttpError(422, "invalid_consultation_kind", "Open the consultation template for your profession.")
+      }
 
       if (!latest) {
         if (expectedRevision !== null) {
@@ -397,11 +441,11 @@ export async function saveEncounterNote(
         }
         const inserted = await tx.query<NoteRow>(
           `INSERT INTO clinical_note_revision (
-             practice_id, encounter_id, patient_id, revision, text, status, updated_by
-           ) VALUES ($1, $2, $3, 1, $4, 'draft', $5)
-           RETURNING id, encounter_id, text, revision, status, amendment_reason,
+             practice_id, encounter_id, patient_id, revision, text, consultation, status, updated_by
+           ) VALUES ($1, $2, $3, 1, $4, $5, 'draft', $6)
+           RETURNING id, encounter_id, text, consultation, revision, status, amendment_reason,
                      signed_at, signed_by_name, filing_status`,
-          [actor.practiceId, encounterId, enc.patient_id, text, actor.userId],
+          [actor.practiceId, encounterId, enc.patient_id, text, consultation, actor.userId],
         )
         await audit(tx, actor, "note.draft_saved", "note", `${encounterId}:rev1`)
         return mapNoteRow(inserted.rows[0])
@@ -414,6 +458,9 @@ export async function saveEncounterNote(
           "The note changed after you loaded it. Reload the latest revision before saving.",
         )
       }
+      if (latest.consultation && consultation?.kind !== latest.consultation.kind) {
+        throw new HttpError(409, "consultation_format_changed", "Reopen this note to edit its structured consultation fields.")
+      }
 
       if (latest.status === "draft") {
         const nextRevision = latest.revision + 1
@@ -422,13 +469,14 @@ export async function saveEncounterNote(
           `UPDATE clinical_note_revision
               SET revision = $3,
                   text = $4,
-                  amendment_reason = $5,
-                  updated_by = $6,
+                  consultation = $5,
+                  amendment_reason = $6,
+                  updated_by = $7,
                   updated_at = now()
             WHERE practice_id = $1 AND id = $2 AND status = 'draft'
-            RETURNING id, encounter_id, text, revision, status, amendment_reason,
+            RETURNING id, encounter_id, text, consultation, revision, status, amendment_reason,
                       signed_at, signed_by_name, filing_status`,
-          [actor.practiceId, latest.id, nextRevision, text, nextReason, actor.userId],
+          [actor.practiceId, latest.id, nextRevision, text, consultation, nextReason, actor.userId],
         )
         await audit(tx, actor, "note.draft_saved", "note", `${encounterId}:rev${nextRevision}`)
         return mapNoteRow(updated.rows[0])
@@ -445,12 +493,12 @@ export async function saveEncounterNote(
       const nextRevision = latest.revision + 1
       const inserted = await tx.query<NoteRow>(
         `INSERT INTO clinical_note_revision (
-           practice_id, encounter_id, patient_id, revision, text, status,
+           practice_id, encounter_id, patient_id, revision, text, consultation, status,
            amendment_reason, updated_by
-         ) VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7)
-         RETURNING id, encounter_id, text, revision, status, amendment_reason,
+         ) VALUES ($1, $2, $3, $4, $5, $6, 'draft', $7, $8)
+         RETURNING id, encounter_id, text, consultation, revision, status, amendment_reason,
                    signed_at, signed_by_name, filing_status`,
-        [actor.practiceId, encounterId, enc.patient_id, nextRevision, text, amendmentReason, actor.userId],
+        [actor.practiceId, encounterId, enc.patient_id, nextRevision, text, consultation, amendmentReason, actor.userId],
       )
       await audit(tx, actor, "note.amendment_created", "note", `${encounterId}:rev${nextRevision}`)
       return mapNoteRow(inserted.rows[0])
@@ -458,8 +506,8 @@ export async function saveEncounterNote(
 
     return Response.json(note)
   } catch (error) {
-    if (denied) {
-      await auditDenial(db, actor, "encounter_note", encounterId)
+    if (auditOutsideAction) {
+      await audit(db, actor, auditOutsideAction, "encounter_note", encounterId)
     }
     mapPgError(error)
   }
@@ -497,14 +545,7 @@ export async function signEncounterNote(
         throw new HttpError(403, "forbidden", "Only the assigned clinician can sign this encounter note.")
       }
 
-      const idRes = await tx.query<{ ok: boolean }>(
-        `SELECT EXISTS (
-           SELECT 1 FROM encounter_identity_confirmation
-            WHERE practice_id = $1 AND encounter_id = $2 AND patient_id = $3
-         ) AS ok`,
-        [actor.practiceId, encounterId, enc.patient_id],
-      )
-      if (!idRes.rows[0]?.ok) {
+      if (!await encounterIdentityConfirmed(tx, actor.practiceId, encounterId, enc.patient_id)) {
         auditOutsideAction = "note.sign_blocked_identity"
         throw new HttpError(
           409,
@@ -514,7 +555,7 @@ export async function signEncounterNote(
       }
 
       const latestRes = await tx.query<NoteRow>(
-        `SELECT id, encounter_id, text, revision, status, amendment_reason,
+        `SELECT id, encounter_id, text, consultation, revision, status, amendment_reason,
                 signed_at, signed_by_name, filing_status
            FROM clinical_note_revision
           WHERE practice_id = $1 AND encounter_id = $2
@@ -541,7 +582,10 @@ export async function signEncounterNote(
         throw new HttpError(422, "empty_note", "Cannot sign an empty note.")
       }
 
-      const contentSha256 = sha256Hex(latest.text)
+      if (latest.consultation && consultationText(latest.consultation) !== latest.text) {
+        throw new HttpError(409, "consultation_changed", "Save the consultation draft again before signing.")
+      }
+      const contentSha256 = noteContentHash(latest.text, latest.consultation)
       const updated = await tx.query<NoteRow>(
         `UPDATE clinical_note_revision
             SET status = 'signed',
@@ -553,7 +597,7 @@ export async function signEncounterNote(
                 updated_by = $4,
                 updated_at = now()
           WHERE practice_id = $1 AND id = $2 AND status = 'draft'
-          RETURNING id, encounter_id, text, revision, status, amendment_reason,
+          RETURNING id, encounter_id, text, consultation, revision, status, amendment_reason,
                     signed_at, signed_by_name, filing_status`,
         [actor.practiceId, latest.id, contentSha256, actor.userId, actor.name],
       )
@@ -611,7 +655,7 @@ export async function updateNoteFiling(
       }
 
       const revRes = await tx.query<NoteRow>(
-        `SELECT id, encounter_id, text, revision, status, amendment_reason,
+        `SELECT id, encounter_id, text, consultation, revision, status, amendment_reason,
                 signed_at, signed_by_name, filing_status
            FROM clinical_note_revision
           WHERE practice_id = $1 AND encounter_id = $2 AND revision = $3
@@ -640,7 +684,7 @@ export async function updateNoteFiling(
                 filing_updated_by = $5,
                 filing_updated_at = now()
           WHERE practice_id = $1 AND id = $2 AND status = 'signed'
-          RETURNING id, encounter_id, text, revision, status, amendment_reason,
+          RETURNING id, encounter_id, text, consultation, revision, status, amendment_reason,
                     signed_at, signed_by_name, filing_status`,
         [actor.practiceId, rev.id, status, reason, actor.userId],
       )
@@ -680,6 +724,7 @@ export async function exportEncounterNote(
     patient_id: string
     revision: number
     text: string
+    consultation: Consultation | null
     status: "draft" | "signed"
     amendment_reason: string | null
     content_sha256: string | null
@@ -691,7 +736,7 @@ export async function exportEncounterNote(
     birth_date: string
     clinician_id: string
   }>(
-    `SELECT n.id, n.encounter_id, n.patient_id, n.revision, n.text, n.status,
+    `SELECT n.id, n.encounter_id, n.patient_id, n.revision, n.text, n.consultation, n.status,
             n.amendment_reason, n.content_sha256, n.signed_at, n.signed_by_name, n.filing_status,
             p.first_name, p.last_name, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date,
             e.clinician_id
@@ -720,7 +765,7 @@ export async function exportEncounterNote(
     throw new HttpError(409, "unsigned_note", "Only signed note revisions can be exported.")
   }
 
-  if (sha256Hex(row.text) !== row.content_sha256) {
+  if (noteContentHash(row.text, row.consultation) !== row.content_sha256) {
     throw new HttpError(500, "integrity_error", "Signed note integrity verification failed.")
   }
 
@@ -742,6 +787,7 @@ export async function exportEncounterNote(
     signedBy: row.signed_by_name,
     filingStatus: row.filing_status,
     contentSha256: row.content_sha256,
+    contentHashFormat: row.consultation ? "consultation-v1" as const : undefined,
   }
 
   await audit(db, actor, "note.exported", "note", `${encounterId}:rev${revision}:${format}`)
@@ -799,6 +845,7 @@ export async function exportPatientChart(context: Context, rawPatientId: string)
       encounter_id: string
       revision: number
       text: string
+      consultation: Consultation | null
       amendment_reason: string | null
       signed_at: Date | string
       signed_by_name: string
@@ -807,7 +854,7 @@ export async function exportPatientChart(context: Context, rawPatientId: string)
       filing_updated_at: Date | string | null
       content_sha256: string
     }>(
-      `SELECT id, encounter_id, revision, text, amendment_reason, signed_at,
+      `SELECT id, encounter_id, revision, text, consultation, amendment_reason, signed_at,
               signed_by_name, signed_by_id, filing_status, filing_updated_at, content_sha256
          FROM clinical_note_revision
         WHERE practice_id = $1 AND patient_id = $2 AND status = 'signed'
@@ -890,6 +937,7 @@ export async function exportPatientChart(context: Context, rawPatientId: string)
     encounterId: row.encounter_id,
     revision: row.revision,
     text: row.text,
+    consultation: row.consultation,
     amendmentReason: row.amendment_reason,
     signedAt: isoTimestamp(row.signed_at),
     signedBy: row.signed_by_name,

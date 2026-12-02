@@ -1,7 +1,9 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib"
 import type { Chart, FilingStatus, Patient } from "../../shared/api"
+import type { Consultation } from "../../shared/consultation"
 import { HttpError, type ReportStorage } from "../platform"
 import { sha256Hex } from "./common"
+import { noteContentHash } from "./consultation"
 
 export interface SignedNoteExportData {
   practiceId: string
@@ -16,6 +18,7 @@ export interface SignedNoteExportData {
   signedBy: string
   filingStatus: FilingStatus
   contentSha256: string
+  contentHashFormat?: "consultation-v1"
 }
 
 function formatSast(iso: string): string {
@@ -53,7 +56,7 @@ export function renderSignedNoteText(data: SignedNoteExportData): string {
   if (data.amendmentReason) {
     lines.push(`Amendment Reason: ${data.amendmentReason}`)
   }
-  lines.push(`Content SHA-256: ${data.contentSha256}`)
+  lines.push(`Content SHA-256${data.contentHashFormat ? ` (${data.contentHashFormat})` : ""}: ${data.contentSha256}`)
   lines.push("")
   lines.push("--- CLINICAL NOTE ---")
   lines.push(data.text)
@@ -146,7 +149,7 @@ export async function renderSignedNotePdf(data: SignedNoteExportData): Promise<U
   if (data.amendmentReason) {
     metaLines.push(`Amendment Reason: ${data.amendmentReason}`)
   }
-  metaLines.push(`Content SHA-256: ${data.contentSha256}`)
+  metaLines.push(`Content SHA-256${data.contentHashFormat ? ` (${data.contentHashFormat})` : ""}: ${data.contentSha256}`)
 
   for (const line of metaLines) {
     drawWrapped(line, regular, 9, rgb(0.25, 0.25, 0.25))
@@ -174,6 +177,7 @@ export interface ChartExportNoteRow {
   encounterId: string
   revision: number
   text: string
+  consultation: Consultation | null
   amendmentReason: string | null
   signedAt: string
   signedBy: string
@@ -249,7 +253,7 @@ export async function buildVerifiedChartExport(
 ): Promise<Record<string, unknown>> {
   // Verify original signed note integrity
   const signedNotes = input.signedNotes.map((note) => {
-    const computed = sha256Hex(note.text)
+    const computed = noteContentHash(note.text, note.consultation)
     if (computed !== note.contentSha256) {
       throw new HttpError(500, "integrity_error", "Signed clinical note integrity verification failed.")
     }
@@ -259,6 +263,7 @@ export async function buildVerifiedChartExport(
       revision: note.revision,
       status: "signed" as const,
       text: note.text,
+      ...(note.consultation ? { consultation: note.consultation, contentHashFormat: "consultation-v1" } : {}),
       amendmentReason: note.amendmentReason,
       signedAt: note.signedAt,
       signedBy: note.signedBy,

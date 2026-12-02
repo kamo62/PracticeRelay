@@ -1,3 +1,5 @@
+import type { Consultation } from "./consultation"
+
 export type Role = "reception" | "clinician" | "billing" | "intake" | "sender" | "manager" | "finance"
 export type Profession = "doctor" | "dentist"
 export type Actor = {
@@ -87,6 +89,8 @@ export type Note = {
   id: string
   encounterId: string
   text: string
+  consultation?: Consultation | null
+  visitDate?: string
   revision: number
   status: "draft" | "signed"
   amendmentReason: string | null

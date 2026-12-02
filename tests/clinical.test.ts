@@ -22,10 +22,17 @@ CREATE TABLE patient (
   UNIQUE (practice_id, id)
 );
 
+CREATE TABLE appointment (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  practice_id uuid NOT NULL REFERENCES practice(id),
+  starts_at timestamptz NOT NULL
+);
+
 CREATE TABLE encounter (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   practice_id uuid NOT NULL REFERENCES practice(id),
   patient_id uuid NOT NULL,
+  appointment_id uuid REFERENCES appointment(id),
   clinician_id text NOT NULL,
   UNIQUE (practice_id, id),
   FOREIGN KEY (practice_id, patient_id) REFERENCES patient(practice_id, id),
@@ -174,6 +181,7 @@ beforeAll(async () => {
   await pool.query(platformSql)
   await pool.query(CANONICAL_OPERATIONS_FIXTURE_SQL)
   await pool.query(clinicalSql)
+  await pool.query(readFileSync(resolve(root, "db/migrations/021_consultation_records.sql"), "utf8"))
 
   // Seed two synthetic practices
   const pA = await pool.query<{ id: string }>(
@@ -383,15 +391,10 @@ describe("Clinical backend MVP1", () => {
   })
 
   test("wrong-chart identity check, stale revision signing, amendments, filing recovery, and PDF/text export", async () => {
-    // Draft note before identity confirmation
-    const draft1Res = await callApi(drA, "PUT", `/api/encounters/${encounter1Id}/note`, {
-      json: { revision: null, text: "Subjective: Persistent cough for 5 days." },
-    })
-    expect(draft1Res.status).toBe(200)
-    const draft1 = draft1Res.body as Note
-    expect(draft1.revision).toBe(1)
-    expect(draft1.status).toBe("draft")
-    expect(draft1.filingStatus).toBeNull()
+    const draftInput = { revision: null, text: "Subjective: Persistent cough for 5 days." }
+    const beforeIdentity = await callApi(drA, "PUT", `/api/encounters/${encounter1Id}/note`, { json: draftInput })
+    expect(beforeIdentity.status).toBe(409)
+    expect((beforeIdentity.body as { code: string }).code).toBe("identity_not_confirmed")
 
     // Another clinician cannot read or edit drA's encounter draft
     expect((await callApi(drB, "GET", `/api/encounters/${encounter1Id}/note`)).status).toBe(403)
@@ -427,6 +430,10 @@ describe("Clinical backend MVP1", () => {
     })
     expect(okId.status).toBe(200)
     expect(okId.body).toEqual({ confirmed: true })
+
+    const draft1Res = await callApi(drA, "PUT", `/api/encounters/${encounter1Id}/note`, { json: draftInput })
+    expect(draft1Res.status).toBe(200)
+    expect(draft1Res.body as Note).toMatchObject({ revision: 1, status: "draft", filingStatus: null })
 
     // Edit draft -> advances revision to 2
     const draft2Res = await callApi(drA, "PUT", `/api/encounters/${encounter1Id}/note`, {

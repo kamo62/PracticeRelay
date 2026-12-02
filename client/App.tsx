@@ -5,9 +5,10 @@ import { CheckoutWorkspace } from "./checkout/Checkout"
 import { ConsultingRoom } from "./consult/ConsultingRoom"
 import { Button, Kbd, Loading, ToastProvider } from "./components/ui"
 import { FrontDesk } from "./frontdesk/FrontDesk"
+import { FinanceWorkspace } from "./finance/Finance"
 import { api, ApiError, SESSION_EVENT } from "./lib/api"
 import { authClient } from "./lib/auth"
-import { roleLabel } from "./lib/format"
+import { staffRoles } from "./lib/format"
 import { useHashRoute, useShortcuts } from "./lib/hooks"
 import { ResultsWorkspace } from "./results/Results"
 import { SchemeWorkspace } from "./scheme/Scheme"
@@ -20,12 +21,13 @@ type SessionState =
   | { status: "error"; message: string }
   | { status: "ready"; actor: Actor }
 
-export type WorkspaceId = "frontdesk" | "consult" | "checkout" | "results" | "scheme" | "team"
+export type WorkspaceId = "frontdesk" | "consult" | "checkout" | "finance" | "results" | "scheme" | "team"
 
 const WORKSPACES: { id: WorkspaceId; label: string; roles: Role[]; hint: string }[] = [
   { id: "frontdesk", label: "Front desk", roles: ["reception", "billing", "manager"], hint: "Diary and waiting queue" },
   { id: "consult", label: "Consulting room", roles: ["clinician"], hint: "Current patient, notes and charges" },
   { id: "checkout", label: "Checkout", roles: ["reception", "billing"], hint: "Charge slips and biller handover" },
+  { id: "finance", label: "Finance", roles: ["finance"], hint: "Balances, collections and receipts" },
   { id: "results", label: "Results", roles: ["clinician", "intake"], hint: "Intake, filing and review" },
   { id: "scheme", label: "Scheme requests", roles: ["clinician", "billing", "sender"], hint: "Medical-aid information requests" },
   { id: "team", label: "Team", roles: ["manager"], hint: "Staff, invitations and diary hours" },
@@ -34,6 +36,7 @@ const WORKSPACES: { id: WorkspaceId; label: string; roles: Role[]; hint: string 
 const LANDING: [Role, WorkspaceId][] = [
   ["clinician", "consult"],
   ["reception", "frontdesk"],
+  ["finance", "finance"],
   ["billing", "checkout"],
   ["intake", "results"],
   ["sender", "scheme"],
@@ -42,6 +45,7 @@ const LANDING: [Role, WorkspaceId][] = [
 
 export function workspacesFor(actor: Actor) {
   return WORKSPACES.filter((w) => w.roles.some((r) => actor.roles.includes(r)))
+    .map((w) => w.id === "consult" && actor.profession === "dentist" ? { ...w, label: "Dental room" } : w)
 }
 
 function useSession() {
@@ -184,7 +188,7 @@ function Shell({
         </ul>
         <div className="rail-user">
           <p className="rail-name">{actor.name}</p>
-          <p className="rail-roles">{actor.roles.map((r) => roleLabel[r]).join(", ")}</p>
+          <p className="rail-roles">{staffRoles(actor)}</p>
           <div className="row-actions">
             <Button size="sm" variant="quiet" onClick={() => setHelpOpen(true)} shortcut="?">
               Shortcuts
@@ -207,6 +211,8 @@ function Shell({
           <ConsultingRoom actor={actor} />
         ) : current.id === "checkout" ? (
           <CheckoutWorkspace actor={actor} />
+        ) : current.id === "finance" ? (
+          <FinanceWorkspace />
         ) : current.id === "results" ? (
           <ResultsWorkspace actor={actor} />
         ) : current.id === "scheme" ? (

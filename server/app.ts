@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { actorFor, createAuth, handleAuth } from "./auth"
 import { handleClinical } from "./clinical"
+import { handleFinance } from "./finance"
 import { handleOperations } from "./operations"
 import { audit, HttpError, type ReportStorage } from "./platform"
 import { acceptInvite, handleTeam } from "./team"
@@ -9,7 +10,8 @@ export function createApp(db: Pool, options: { baseURL: string; secret: string; 
   const auth = createAuth(db, options.baseURL, options.secret)
 
   async function fetch(request: Request): Promise<Response> {
-    const { pathname } = new URL(request.url)
+    const url = new URL(request.url)
+    const { pathname } = url
     const correlationId = crypto.randomUUID()
     let actor: Awaited<ReturnType<typeof actorFor>> | undefined
     try {
@@ -26,6 +28,7 @@ export function createApp(db: Pool, options: { baseURL: string; secret: string; 
 
       const context = { db, actor, reports: options.reports }
       const response = await handleTeam(request, context, pathname)
+        ?? await handleFinance(request, context, url)
         ?? await handleOperations(request, context)
         ?? await handleClinical(request, context)
       if (response) return response
@@ -33,7 +36,7 @@ export function createApp(db: Pool, options: { baseURL: string; secret: string; 
     } catch (error) {
       if (actor && error instanceof HttpError && [403, 404].includes(error.status)) {
         const area = pathname.split("/")[2]
-        const resource = ["day", "appointments", "patients", "clinicians", "encounters", "checkout", "reports", "results", "scheme", "team"].includes(area)
+        const resource = ["day", "appointments", "patients", "clinicians", "encounters", "checkout", "reports", "results", "scheme", "team", "finance"].includes(area)
           ? area : "api"
         await audit(db, actor, "access_denied", resource, correlationId).catch(() => {
           console.error("audit_write_failed", correlationId)

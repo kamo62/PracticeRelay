@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react"
-import type { Actor, Role } from "../../shared/api"
+import type { Actor, Profession, Role } from "../../shared/api"
 import { Badge, Button, ConfirmDialog, CopyButton, Empty, ErrorNote, Field, InfoNote, Loading, Section, useToast } from "../components/ui"
 import { api } from "../lib/api"
-import { ALL_ROLES, roleLabel } from "../lib/format"
+import { ALL_ROLES, professionLabel, roleLabel, staffRoles } from "../lib/format"
 import { useAction, useLoad } from "../lib/hooks"
 import { practiceInstant, practiceToday } from "../lib/time"
 
-type Member = { userId: string; name: string; roles: Role[]; revoked: boolean }
+type Member = { userId: string; name: string; roles: Role[]; profession?: Profession | null; revoked: boolean }
 
 export function TeamWorkspace({ actor }: { actor: Actor }) {
   const loaded = useLoad(() => api.members(), [])
@@ -64,7 +64,7 @@ export function TeamWorkspace({ actor }: { actor: Actor }) {
                         {m.name}
                         {m.userId === actor.userId ? <span className="tag">You</span> : null}
                       </td>
-                      <td>{m.roles.map((r) => roleLabel[r]).join(", ")}</td>
+                      <td>{staffRoles(m)}</td>
                       <td>{m.revoked ? <Badge tone="muted">Revoked</Badge> : <Badge tone="done">Active</Badge>}</td>
                       <td className="num">
                         {!m.revoked && m.userId !== actor.userId ? (
@@ -105,6 +105,7 @@ function Invite({ onInvited }: { onInvited: () => Promise<void> }) {
   const [email, setEmail] = useState("")
   const [name, setName] = useState("")
   const [roles, setRoles] = useState<Role[]>([])
+  const [profession, setProfession] = useState<Profession>("doctor")
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null)
   const action = useAction()
   const toast = useToast()
@@ -112,13 +113,16 @@ function Invite({ onInvited }: { onInvited: () => Promise<void> }) {
   const toggle = (role: Role) => setRoles((rs) => (rs.includes(role) ? rs.filter((r) => r !== role) : [...rs, role]))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const done = await action.run("invite", () => api.invite({ email: email.trim(), name: name.trim(), roles }))
+    const done = await action.run("invite", () => api.invite({
+      email: email.trim(), name: name.trim(), roles, profession: roles.includes("clinician") ? profession : undefined,
+    }))
     if (done) {
       setIssued({ name: name.trim(), token: done.token })
       toast(`Invitation created for ${name.trim()}`)
       setEmail("")
       setName("")
       setRoles([])
+      setProfession("doctor")
       await onInvited()
     }
   }
@@ -155,6 +159,14 @@ function Invite({ onInvited }: { onInvited: () => Promise<void> }) {
             </label>
           ))}
         </fieldset>
+        {roles.includes("clinician") && (
+          <Field label="Clinical profession">{(id) => (
+            <select id={id} value={profession} onChange={(event) => setProfession(event.target.value as Profession)}>
+              <option value="doctor">Doctor</option>
+              <option value="dentist">Dentist</option>
+            </select>
+          )}</Field>
+        )}
         <ErrorNote error={action.error} onDismiss={action.clear} />
         <Button type="submit" variant="primary" pending={action.pending === "invite"} disabled={roles.length === 0}>
           Create invitation
@@ -189,7 +201,7 @@ function DiaryHours({ members }: { members: Member[] }) {
               <option value="">Choose a clinician</option>
               {clinicians.map((c) => (
                 <option key={c.userId} value={c.userId}>
-                  {c.name}
+                  {c.name} ({professionLabel[c.profession ?? "doctor"]})
                 </option>
               ))}
             </select>

@@ -1,18 +1,18 @@
 import { createHash, randomBytes } from "node:crypto"
 import type { Pool } from "pg"
-import type { Role } from "../shared/api"
+import type { Profession, Role } from "../shared/api"
 import type { Auth } from "./auth"
 import { audit, HttpError, one, readJson, requireRole, transaction, type Context } from "./platform"
 
-const availableRoles: Role[] = ["reception", "clinician", "billing", "intake", "sender", "manager"]
+const availableRoles: Role[] = ["reception", "clinician", "billing", "intake", "sender", "manager", "finance"]
 
 function digest(token: string) {
   return createHash("sha256").update(token).digest("hex")
 }
 
-type Invitation = { practice_id: string; email: string; name: string; roles: Role[]; invited_by: string }
+type Invitation = { practice_id: string; email: string; name: string; roles: Role[]; profession: Profession | null; invited_by: string }
 
-const activeInvitation = `SELECT practice_id, email, name, roles, invited_by FROM invitation
+const activeInvitation = `SELECT practice_id, email, name, roles, profession, invited_by FROM invitation
   WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > now()`
 
 export async function acceptInvite(request: Request, db: Pool, auth: Auth) {
@@ -41,8 +41,8 @@ export async function acceptInvite(request: Request, db: Pool, auth: Auth) {
 
   await transaction(db, async (tx) => {
     const invitation = await one<Invitation>(tx, `${activeInvitation} FOR UPDATE`, [hash])
-    await tx.query("INSERT INTO membership (practice_id, user_id, name, roles) VALUES ($1, $2, $3, $4)",
-      [invitation.practice_id, userId, invitation.name, invitation.roles])
+    await tx.query("INSERT INTO membership (practice_id, user_id, name, roles, profession) VALUES ($1, $2, $3, $4, $5)",
+      [invitation.practice_id, userId, invitation.name, invitation.roles, invitation.profession])
     await tx.query("UPDATE invitation SET consumed_at = now() WHERE token_hash = $1", [hash])
     await tx.query(
       `INSERT INTO audit_event (practice_id, actor_id, action, resource_type, resource_id)
@@ -59,20 +59,25 @@ export async function handleTeam(request: Request, { db, actor }: Context, path:
 
   if (path === "/api/team/members" && request.method === "GET") {
     const { rows: members } = await db.query(
-      `SELECT user_id AS "userId", name, roles, revoked_at IS NOT NULL AS revoked
+      `SELECT user_id AS "userId", name, roles, revoked_at IS NOT NULL AS revoked,
+         CASE WHEN 'clinician' = ANY(roles) THEN COALESCE(profession, 'doctor') END AS profession
        FROM membership WHERE practice_id = $1 ORDER BY name`, [actor.practiceId],
     )
     return Response.json({ members })
   }
 
   if (path === "/api/team/invitations" && request.method === "POST") {
-    const body = await readJson<{ email?: unknown; name?: unknown; roles?: unknown }>(request)
+    const body = await readJson<{ email?: unknown; name?: unknown; roles?: unknown; profession?: unknown }>(request)
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
     const name = typeof body.name === "string" ? body.name.trim() : ""
     const roles = body.roles
     if (!/^[^@\s]+@[^@\s]+\.test$/.test(email) || email.length > 254 || !name || name.length > 120 ||
         !Array.isArray(roles) || !roles.length || !roles.every((role) => availableRoles.includes(role))) {
       throw new HttpError(400, "invalid_invite", "Use a synthetic .test email, name and at least one role.")
+    }
+    const profession = body.profession ?? null
+    if (profession !== null && (!roles.includes("clinician") || (profession !== "doctor" && profession !== "dentist"))) {
+      throw new HttpError(400, "invalid_invite", "Choose a valid profession for clinical staff.")
     }
 
     const token = randomBytes(32).toString("base64url")
@@ -88,9 +93,9 @@ export async function handleTeam(request: Request, { db, actor }: Context, path:
         [email, actor.practiceId],
       )
       const created = await tx.query(
-        `INSERT INTO invitation (token_hash, practice_id, email, name, roles, invited_by)
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
-        [digest(token), actor.practiceId, email, name, Array.from(new Set(roles)), actor.userId],
+        `INSERT INTO invitation (token_hash, practice_id, email, name, roles, profession, invited_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+        [digest(token), actor.practiceId, email, name, Array.from(new Set(roles)), profession, actor.userId],
       )
       if (!created.rowCount) throw new HttpError(409, "invitation_exists", "That email already has an invitation.")
       await audit(tx, actor, "create_invitation", "team", actor.practiceId)

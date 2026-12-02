@@ -23,7 +23,20 @@ bun run db:seed
 bun run dev
 ```
 
-Open http://127.0.0.1:3000. The seed creates `reception@practice-relay.test`, `gp@practice-relay.test`, `cover@practice-relay.test`, `manager@practice-relay.test` and `other@practice-relay.test` with the public fixture password `Synthetic-practice-demo-2026`. Enrol each role in an authenticator the first time it signs in. Use separate browser profiles or a normal and private window for the receptionist and doctor. The other practice identity is for isolation checks.
+### Sign in to the local demo
+
+Open [PracticeRelay](http://127.0.0.1:3000/) and use the email for the workspace you want. The shared demo password is `Synthetic-practice-demo-2026`.
+
+| Workspace | Demo email |
+| --- | --- |
+| Reception | `reception@practice-relay.test` |
+| Doctor | `gp@practice-relay.test` |
+| Dentist | `dentist@practice-relay.test` |
+| Finance admin | `finance@practice-relay.test` |
+
+On the first sign-in for each account, confirm your password and choose **Create setup key**. Add the key to your authenticator app as a time-based entry, save the backup codes, and enter the six-digit code to **Finish setup**. For later sign-ins, enter the currently displayed code from that account in your authenticator. Sign out to switch roles, or use separate browser profiles to keep several roles open.
+
+The fixture also provides `cover@practice-relay.test` for a covering doctor, `manager@practice-relay.test` for team administration and `other@practice-relay.test` for checking practice isolation.
 
 The default example enables the deterministic synthetic scan check. To use an installed ClamAV scanner, set `REPORT_SCAN_COMMAND` to the `clamscan` executable and remove `SYNTHETIC_TEST_SCANNER`. Uploads fail closed if scanning is unavailable. The web server binds to loopback and the practice invitations use synthetic `.test` addresses.
 
@@ -34,6 +47,10 @@ The default example enables the deterministic synthetic scan check. To use an in
 3. In checkout, download the approved slip, mark it exported and record a mock acceptance with a reference such as `MOCK-INV-007`. Try an uncertain acknowledgement before recording it. Close the operational visit.
 4. In the doctor view, sign the note, confirm filing and export the signed PDF. Amend it and verify that the earlier revision is still available. In results, acknowledge the assigned report, upload a correction through intake and verify that it comes back for review.
 5. In the scheme queue, verify a synthetic request and prepare a response with one selected report. The clinician records the disclosure authority before approving the exact package. Record the mock send and reconcile the acknowledgement. Use the second practice account to check that saved chart or report URLs remain inaccessible.
+6. In reception, check in the dentist's patient from the shared diary. In the Dental room, verify identity and use the dental note template to record the tooth or site, findings and plan. End the visit and send its approved charge to the mock biller through Checkout.
+7. In Finance, open the accepted account, record part of the amount as a payment and download its acknowledgement. The balance and net collections should reflect the payment. Record a second payment, or accept an invoice correction that creates a credit and record a refund. Use a reasoned reversal to correct an entry.
+
+The Finance workspace tracks balances and records collections against invoices accepted by the mock biller. It records payments, refunds and reversals made through another channel.
 
 ## Verification
 

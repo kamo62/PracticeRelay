@@ -1,4 +1,5 @@
 import type { Clinician } from "../../shared/api"
+import { professionLabel } from "../lib/format"
 import { Field } from "./ui"
 
 export function ClinicianSelect({
@@ -24,7 +25,7 @@ export function ClinicianSelect({
           <option value="">{clinicians ? "Choose a clinician" : "Loading clinicians"}</option>
           {(clinicians ?? []).map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {c.name} ({professionLabel[c.profession]})
             </option>
           ))}
         </select>

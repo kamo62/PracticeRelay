@@ -1,4 +1,4 @@
-import type { Appointment, AppointmentStatus, HandoverStatus, Patient, Report, Role, SchemeState } from "../../shared/api"
+import type { Appointment, AppointmentStatus, HandoverStatus, Patient, Profession, Report, Role, SchemeState } from "../../shared/api"
 
 export type Tone = "neutral" | "waiting" | "consult" | "checkout" | "done" | "muted" | "alert" | "info"
 
@@ -42,12 +42,18 @@ export const roleLabel: Record<Role, string> = {
   reception: "Reception",
   clinician: "Clinician",
   billing: "Billing",
+  finance: "Finance admin",
   intake: "Results intake",
   sender: "Scheme sender",
   manager: "Practice manager",
 }
 
-export const ALL_ROLES: Role[] = ["reception", "clinician", "billing", "intake", "sender", "manager"]
+export const ALL_ROLES: Role[] = ["reception", "clinician", "billing", "finance", "intake", "sender", "manager"]
+export const professionLabel: Record<Profession, string> = { doctor: "Doctor", dentist: "Dentist" }
+
+export function staffRoles(staff: { roles: Role[]; profession?: Profession | null }): string {
+  return staff.roles.map((role) => role === "clinician" ? professionLabel[staff.profession ?? "doctor"] : roleLabel[role]).join(", ")
+}
 
 export function patientName(p: Pick<Patient, "firstName" | "lastName">): string {
   return `${p.firstName} ${p.lastName}`

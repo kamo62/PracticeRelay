@@ -22,12 +22,13 @@ describe.skipIf(!connectionString)("operations with PostgreSQL", () => {
   let manager: Context
   let billing: Context
   let otherReception: Context
+  let otherDoctor: Context
 
   beforeAll(async () => {
     admin = new Pool({ connectionString })
     await admin.query(`CREATE SCHEMA ${schema}`)
     db = new Pool({ connectionString, options: `-c search_path=${schema},public` })
-    for (const migration of ["001_platform.sql", "010_operations.sql", "011_single_active_arrival.sql", "012_one_current_consultation.sql"]) {
+    for (const migration of ["001_platform.sql", "002_team.sql", "003_staff_professions.sql", "010_operations.sql", "011_single_active_arrival.sql", "012_one_current_consultation.sql"]) {
       const file = Bun.file(new URL(`../db/migrations/${migration}`, import.meta.url))
       await db.query(await file.text())
     }
@@ -49,8 +50,8 @@ describe.skipIf(!connectionString)("operations with PostgreSQL", () => {
     secondDoctor = await staff("doctor-two", "clinician")
     manager = await staff("manager", "manager")
     billing = await staff("billing", "billing")
-    otherReception = await staff("reception", "reception", otherPracticeId)
-    await staff("doctor-one", "clinician", otherPracticeId)
+    otherReception = await staff("reception-other", "reception", otherPracticeId)
+    otherDoctor = await staff("doctor-other", "clinician", otherPracticeId)
   })
 
   afterAll(async () => {
@@ -255,7 +256,7 @@ describe.skipIf(!connectionString)("operations with PostgreSQL", () => {
     await failure(call(reception, "POST", "/appointments/walk-in", { ...walkIn, patientId: otherPatient.id }),
       409, "request_conflict")
     const other = await call<Appointment>(otherReception, "POST", "/appointments/walk-in",
-      { ...walkIn, patientId: otherPatient.id })
+      { ...walkIn, patientId: otherPatient.id, clinicianId: otherDoctor.actor.userId })
     expect(other.id).not.toBe(repeat[0].id)
     await failure(call(reception, "POST", `/appointments/${other.id}/check-in`, { identityConfirmed: true }), 404, "not_found")
     expect(await call<{ patients: Patient[] }>(reception, "GET", `/patients?query=${otherPatient.id}`)).toEqual({ patients: [] })
@@ -276,7 +277,7 @@ describe.skipIf(!connectionString)("operations with PostgreSQL", () => {
     expect((await send(otherReception, "GET", path, undefined, { "If-None-Match": etag })).status).toBe(200)
 
     const clinicianDay = await call<Day>(secondDoctor, "GET", path)
-    expect(clinicianDay.clinicians).toEqual([{ id: secondDoctor.actor.userId, name: secondDoctor.actor.name }])
+    expect(clinicianDay.clinicians).toEqual([{ id: secondDoctor.actor.userId, name: secondDoctor.actor.name, profession: "doctor" }])
     expect(clinicianDay.appointments).toEqual([])
     await call(manager, "PUT", "/day/availability", {
       date: "2026-12-02", clinicianId: doctor.actor.userId, beginsAt: "2026-12-02T09:00:00+02:00",

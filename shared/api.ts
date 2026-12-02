@@ -1,4 +1,5 @@
-export type Role = "reception" | "clinician" | "billing" | "intake" | "sender" | "manager"
+export type Role = "reception" | "clinician" | "billing" | "intake" | "sender" | "manager" | "finance"
+export type Profession = "doctor" | "dentist"
 export type Actor = {
   userId: string
   name: string
@@ -6,9 +7,10 @@ export type Actor = {
   practiceId: string
   practiceName: string
   roles: Role[]
+  profession?: Profession | null
 }
 
-export type Clinician = { id: string; name: string }
+export type Clinician = { id: string; name: string; profession: Profession }
 export type Patient = { id: string; firstName: string; lastName: string; birthDate: string }
 export type AppointmentStatus = "booked" | "arrived" | "in_consultation" | "ready_for_checkout" | "closed" | "cancelled" | "no_show"
 export type Appointment = {
@@ -42,6 +44,42 @@ export type Charge = {
   lines: ChargeLine[]
   status: HandoverStatus
   invoiceReference: string | null
+}
+
+export type PaymentMethod = "cash" | "card" | "eft" | "biller"
+export type FinanceEntryInput = { requestId: string } & (
+  | { kind: "payment" | "refund"; amountCents: number; method: PaymentMethod; reference?: string; reason?: string }
+  | { kind: "reversal"; reversesEntryId: string; reason: string }
+)
+export type FinanceEntry = {
+  id: string
+  kind: FinanceEntryInput["kind"]
+  method: PaymentMethod
+  amountCents: number
+  reference: string | null
+  reason: string | null
+  reversesEntryId: string | null
+  recordedAt: string
+  recordedBy: string
+}
+export type FinanceAccount = {
+  encounterId: string
+  patientName: string
+  providerName: string
+  profession: Profession
+  serviceDate: string
+  revision: number
+  acceptedRevision: number | null
+  status: HandoverStatus
+  invoiceReference: string | null
+  approvedCents: number
+  invoicedCents: number | null
+  receivedCents: number
+  balanceCents: number | null
+}
+export type FinanceDay = {
+  accounts: FinanceAccount[]
+  totals: Record<PaymentMethod, number>
 }
 
 export type FilingStatus = "pending" | "failed" | "confirmed"

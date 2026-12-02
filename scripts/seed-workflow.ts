@@ -18,6 +18,7 @@ export async function seedWorkflow(db: Pool, reports: ReportStorage, practiceId:
      WHERE m.practice_id = $1 AND m.revoked_at IS NULL`, [practiceId],
   )
   const doctor = staff.find(({ email }) => email.startsWith("gp@"))!
+  const dentist = staff.find(({ email }) => email.startsWith("dentist@"))!
   const cover = staff.find(({ email }) => email.startsWith("cover@"))!
   const desk = staff.find(({ email }) => email.startsWith("reception@"))!
   const manager = staff.find(({ email }) => email.startsWith("manager@"))!
@@ -71,13 +72,16 @@ export async function seedWorkflow(db: Pool, reports: ReportStorage, practiceId:
   const second = await patient("Kabelo", "Pillay", "1996-11-04")
   const third = await patient("Naledi", "Mokoena", "1980-09-19")
   const fourth = await patient("Thandi", "Jacobs", "1958-03-12")
+  const dentalPatient = await patient("Lesedi", "Adams", "1992-02-18")
   await roster(date, doctor)
   await roster(date, cover)
+  await roster(date, dentist)
   await roster(prior, doctor)
   await book(lead, doctor, date, "09:00", "09:25")
   await book(second, doctor, date, "09:30", "09:55")
   await book(third, doctor, date, "10:00", "10:25")
   await book(fourth, cover, date, "09:15", "09:40")
+  await book(dentalPatient, dentist, date, "09:45", "10:15")
 
   let past = await book(lead, doctor, prior, "14:00", "14:25")
   if (past.status === "booked") {

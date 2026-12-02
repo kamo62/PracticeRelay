@@ -8,8 +8,13 @@ import type {
   Clinician,
   Day,
   ExpectedResult,
+  FinanceAccount,
+  FinanceDay,
+  FinanceEntry,
+  FinanceEntryInput,
   Note,
   Patient,
+  Profession,
   Report,
   Role,
   SchemeRequest,
@@ -89,8 +94,8 @@ export const api = {
 
   // Team
   members: () =>
-    request<{ members: { userId: string; name: string; roles: Role[]; revoked: boolean }[] }>("GET", "/api/team/members"),
-  invite: (input: { email: string; name: string; roles: Role[] }) =>
+    request<{ members: { userId: string; name: string; roles: Role[]; profession?: Profession | null; revoked: boolean }[] }>("GET", "/api/team/members"),
+  invite: (input: { email: string; name: string; roles: Role[]; profession?: Profession }) =>
     request<{ token: string }>("POST", "/api/team/invitations", input),
   acceptInvitation: (input: { token: string; password: string }) =>
     request<{ accepted: true }>("POST", "/api/invitations/accept", input),
@@ -125,6 +130,13 @@ export const api = {
     encounterId: string,
     input: { revision: number; status: "exported" | "accepted" | "failed" | "uncertain"; invoiceReference?: string },
   ) => request<Charge>("POST", `/api/encounters/${q(encounterId)}/handover`, input),
+
+  financeDay: (date: string, view: "open" | "service") => request<FinanceDay>("GET", `/api/finance?date=${q(date)}&view=${view}`),
+  financeAccount: (encounterId: string) =>
+    request<{ account: FinanceAccount; entries: FinanceEntry[] }>("GET", `/api/finance/accounts/${q(encounterId)}`),
+  recordFinanceEntry: (encounterId: string, input: FinanceEntryInput) =>
+    request<FinanceEntry>("POST", `/api/finance/accounts/${q(encounterId)}/entries`, input),
+  receiptUrl: (id: string) => `/api/finance/entries/${q(id)}/receipt`,
 
   // Clinical record
   confirmIdentity: (encounterId: string, input: { firstName: string; lastName: string; birthDate: string }) =>

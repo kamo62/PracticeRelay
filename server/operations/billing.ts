@@ -13,7 +13,7 @@ type ChargeVersion = Omit<Charge, "reference"> & {
   priorInvoiceReference: string | null
 }
 
-const currentChargeJoin = `
+export const currentChargeJoin = `
   LEFT JOIN LATERAL (
     SELECT account.encounter_id AS "visitId", approved.revision, approved.lines, approved.reason,
       approved.supersedes_revision AS "supersedesRevision",

@@ -7,6 +7,7 @@ import { useAction, useLoad } from "../lib/hooks"
 import { formatCivilDate, practiceDateTime } from "../lib/time"
 
 const TEMPLATE = "Reason for visit:\n\nSubjective:\n\nObjective:\n\nAssessment:\n\nPlan:\n"
+const DENTAL_TEMPLATE = "Reason for visit:\n\nDental and relevant medical history:\n\nExamination and findings (tooth or site, surface):\n\nAssessment:\n\nTreatment performed and consent recorded:\n\nTreatment plan and follow-up:\n"
 
 const filingLabel = {
   pending: { label: "Filing not confirmed", tone: "waiting" as const },
@@ -21,10 +22,12 @@ const filingLabel = {
 export function EncounterRecord({
   encounterId,
   patient,
+  dental,
   onSigned,
 }: {
   encounterId: string
   patient: Patient
+  dental: boolean
   onSigned: () => void
 }) {
   const loaded = useLoad(() => api.note(encounterId), [encounterId])
@@ -45,6 +48,8 @@ export function EncounterRecord({
         encounterId={encounterId}
         note={loaded.data.note}
         identityConfirmed={loaded.data.identityConfirmed}
+        template={dental ? DENTAL_TEMPLATE : TEMPLATE}
+        label={dental ? "Dental note" : "Consultation note"}
         reload={loaded.reload}
         onSigned={onSigned}
         rescued={rescued}
@@ -110,6 +115,8 @@ function NoteEditor({
   encounterId,
   note,
   identityConfirmed,
+  template,
+  label,
   reload,
   onSigned,
   rescued,
@@ -118,13 +125,15 @@ function NoteEditor({
   encounterId: string
   note: Note | null
   identityConfirmed: boolean
+  template: string
+  label: string
   reload: () => Promise<void>
   onSigned: () => void
   rescued: string | null
   onRescue: (text: string | null) => void
 }) {
   const signed = note?.status === "signed"
-  const [text, setText] = useState(note ? note.text : TEMPLATE)
+  const [text, setText] = useState(note ? note.text : template)
   const [amending, setAmending] = useState(false)
   const [reason, setReason] = useState("")
   const [saved, setSaved] = useState<Note | null>(note)
@@ -132,7 +141,7 @@ function NoteEditor({
   const action = useAction()
   const toast = useToast()
   const editable = !signed || amending
-  const baseline = amending && note ? note.text : saved ? saved.text : TEMPLATE
+  const baseline = amending && note ? note.text : saved ? saved.text : template
   const dirty = editable && text !== baseline && text.trim() !== ""
   const current = saved ?? note
 
@@ -218,7 +227,7 @@ function NoteEditor({
         </Field>
       ) : null}
       <label className="sr-only" htmlFor={`note-${encounterId}`}>
-        Consultation note
+        {label}
       </label>
       <textarea
         id={`note-${encounterId}`}

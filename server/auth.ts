@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth"
 import { twoFactor } from "better-auth/plugins"
 import type { Pool } from "pg"
-import type { Actor, Role } from "../shared/api"
+import type { Actor } from "../shared/api"
 import { HttpError, type Query } from "./platform"
 
 export function createAuth(db: Pool, baseURL: string, secret: string) {
@@ -29,10 +29,9 @@ export async function actorFor(auth: Auth, db: Query, request: Request): Promise
     throw new HttpError(403, "mfa_required", "Set up your authenticator before opening the practice.")
   }
 
-  const { rows: [membership] } = await db.query<{
-    practiceId: string; practiceName: string; roles: Role[]
-  }>(
-    `SELECT p.id AS "practiceId", p.name AS "practiceName", m.roles
+  const { rows: [membership] } = await db.query<Pick<Actor, "practiceId" | "practiceName" | "roles" | "profession">>(
+    `SELECT p.id AS "practiceId", p.name AS "practiceName", m.roles,
+       CASE WHEN 'clinician' = ANY(m.roles) THEN COALESCE(m.profession, 'doctor') END AS profession
      FROM membership m JOIN practice p ON p.id = m.practice_id
      WHERE m.user_id = $1 AND m.revoked_at IS NULL`,
     [session.user.id],

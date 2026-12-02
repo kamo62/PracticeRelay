@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import type { Appointment, Day } from "../../shared/api"
 import { Badge, Empty } from "../components/ui"
-import { appointmentStatus, patientFileName } from "../lib/format"
+import { appointmentStatus, patientFileName, professionLabel } from "../lib/format"
 import { minutesToClock, practiceMinutes, practiceTime } from "../lib/time"
 import { nextAction, waitText } from "./queue"
 
@@ -91,9 +91,9 @@ export function DayGrid({
           const withPatient = active.find((a) => a.status === "in_consultation")
           return (
             <div key={c.id} className="grid-colhead">
-              <strong>{c.name}</strong>
+              <strong title={`${c.name} (${professionLabel[c.profession]})`}>{c.name}</strong>
               <span>
-                {withPatient ? `With ${withPatient.patient.firstName} ${withPatient.patient.lastName}` : "Free"}
+                {professionLabel[c.profession]} · {withPatient ? `With ${withPatient.patient.firstName} ${withPatient.patient.lastName}` : "Free"}
                 {waiting ? `, ${waiting} waiting` : ""}
               </span>
             </div>
@@ -192,7 +192,7 @@ export function DayList({
   showCancelled: boolean
   onSelect: (id: string) => void
 }) {
-  const names = new Map(day.clinicians.map((c) => [c.id, c.name]))
+  const names = new Map(day.clinicians.map((c) => [c.id, `${c.name} (${professionLabel[c.profession]})`]))
   const rows = day.appointments
     .filter((a) => showCancelled || (a.status !== "cancelled" && a.status !== "no_show"))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))

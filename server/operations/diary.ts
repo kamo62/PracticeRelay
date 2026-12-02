@@ -4,7 +4,7 @@ import { audit, HttpError, one, requireRole, transaction, type Context, type Que
 import { appointmentsOnDay, bookingClinician } from "./appointments"
 import { body, civilDate, instant, invalid, orderedRange, practiceTimeZone, requiredText } from "./input"
 
-type ScheduleRow = { id: string; name: string; beginsAt: Date | null; endsAt: Date | null }
+type ScheduleRow = Clinician & { beginsAt: Date | null; endsAt: Date | null }
 
 function clinicianScope(actor: Actor) {
   return actor.roles.some((role) => role === "reception" || role === "billing" || role === "manager")
@@ -15,7 +15,7 @@ function clinicianScope(actor: Actor) {
 async function dayView(db: Query, actor: Actor, date: string): Promise<Day> {
   const clinicianId = clinicianScope(actor)
   const { rows } = await db.query<ScheduleRow>(`
-    SELECT m.user_id AS id, m.name,
+    SELECT m.user_id AS id, m.name, COALESCE(m.profession, 'doctor') AS profession,
       COALESCE(a.begins_at, CASE WHEN EXTRACT(ISODOW FROM $2::date) < 6
         THEN ($2::date + TIME '08:00') AT TIME ZONE $4 END) AS "beginsAt",
       COALESCE(a.ends_at, CASE WHEN EXTRACT(ISODOW FROM $2::date) < 6
@@ -30,7 +30,7 @@ async function dayView(db: Query, actor: Actor, date: string): Promise<Day> {
 
   return {
     date,
-    clinicians: rows.map(({ id, name }) => ({ id, name })),
+    clinicians: rows.map(({ id, name, profession }) => ({ id, name, profession })),
     availability: rows.flatMap(({ id, beginsAt, endsAt }) => beginsAt && endsAt
       ? [{ clinicianId: id, beginsAt: beginsAt.toISOString(), endsAt: endsAt.toISOString() }]
       : []),
@@ -115,7 +115,7 @@ export async function getPatients(context: Context, queryParam: string | null): 
 
 export async function getClinicians({ actor, db }: Context): Promise<{ clinicians: Clinician[] }> {
   const { rows } = await db.query<Clinician>(`
-    SELECT user_id AS id, name FROM membership
+    SELECT user_id AS id, name, COALESCE(profession, 'doctor') AS profession FROM membership
     WHERE practice_id = $1 AND revoked_at IS NULL AND 'clinician' = ANY(roles)
     ORDER BY name, user_id
   `, [actor.practiceId])

@@ -6,9 +6,9 @@ The browser and API share an origin. Send a JSON object for writes, unless a for
 
 - `GET /api/session` → `{ actor: Actor }`. Unauthenticated → 401; password signed-in but unenrolled → 403 `mfa_required`.
 - `/api/auth/*` → Better Auth email/password and TOTP endpoints. The React client can use `createAuthClient`/twoFactorClient. After first password sign-in, call twoFactor.enable({password}), show the returned setup key (secret from the totpURI) and verify the authenticator code. On subsequent sign-ins, do the verification when Better Auth returns twoFactorRedirect. Support sign-out. Public registration is closed.
-- `GET /api/team/members` → `{ members: {userId, name, roles, revoked}[] }` (manager).
+- `GET /api/team/members` → `{ members: {userId, name, roles, profession, revoked}[] }` (manager).
 - `GET /api/clinicians` → `{ clinicians: Clinician[] }` with active clinicians in the caller's practice for role-authorised assignment.
-- `POST /api/team/invitations` body `{email,name,roles}` → `{token}` (manager, synthetic token handoff by copy).
+- `POST /api/team/invitations` body `{email,name,roles,profession?}` → `{token}` (manager, synthetic token handoff by copy). The clinician role supports `doctor` and `dentist`. Existing clinician accounts default to doctor. The session and clinician directory carry the resolved profession.
 - `POST /api/invitations/accept` body `{token,password}` → `{accepted:true}`; then sign in normally.
 - `POST /api/team/members/:userId/revoke` → `{revoked:true}` (manager).
 - Platform supplies a `Context`, consistent error handling, audit, private encrypted file storage and clinician/role resolution in `server/platform.ts` / main-owned modules. Store never gets exposed as a browser directory. Handler signatures are already scaffolded.
@@ -25,6 +25,15 @@ The browser and API share an origin. Send a JSON object for writes, unless a for
 - `GET /api/checkout` → `{items:{appointment:Appointment,charge:Charge|null}[]}`. `GET /api/encounters/:id/handover/file` downloads the current approved charge snapshot; `POST /api/encounters/:id/handover` body `{revision,status: "exported"|"accepted"|"failed"|"uncertain", invoiceReference?:string}` records the mock biller's response. A pending/uncertain handover is visible; resolve before resending. `POST /api/appointments/:id/close` body `{}` → `Appointment` after eligible checkout. Charge and note signing are independent.
 
 Operations schema contract for joins (additional columns are private): `patient(id uuid, practice_id uuid, first_name text, last_name text, birth_date date)`, `encounter(id uuid, practice_id uuid, patient_id uuid, clinician_id text)`. Expose composite unique constraints on (practice_id, id) so clinical FKs can uphold practice ownership. clinician_id is the membership user_id. The operations migration is 010; clinical migrations start at 020.
+
+## Finance
+
+Each route requires the `finance` role and is scoped to the caller's practice. Amounts are integer cents. Patient accounts expose the patient and clinician names, dates, invoice reference, status and totals.
+
+- `GET /api/finance?date=YYYY-MM-DD&view=service|open` → `FinanceDay`. The service view shows accounts for the chosen appointment day. The open view includes pending revisions, unpaid balances and credits across service dates. Net collections are grouped by payment method on the selected Johannesburg reporting date in either view.
+- `GET /api/finance/accounts/:encounterId` → `{account: FinanceAccount, entries: FinanceEntry[]}`. The latest accepted charge revision sets the invoiced amount and balance until a correction is accepted.
+- `POST /api/finance/accounts/:encounterId/entries` body `FinanceEntryInput` → `FinanceEntry`. Payments and refunds require acceptance of the current charge revision and fit within the balance or credit. Cash permits an omitted transaction reference. Refunds and reversals require a reason. Identical retries with the same request ID return the original entry. Reversals preserve the original and post a linked offset.
+- `GET /api/finance/entries/:id/receipt` downloads the text acknowledgement for a payment and marks it void after reversal.
 
 ## Clinical (Neon)
 

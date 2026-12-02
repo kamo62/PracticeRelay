@@ -20,6 +20,7 @@ function currentAndNext(mine: Appointment[]) {
 }
 
 export function ConsultingRoom({ actor }: { actor: Actor }) {
+  const dental = actor.profession === "dentist"
   const [date, setDate] = useState(practiceToday)
   const feed = useDay(date)
   const now = useNow(15000)
@@ -55,7 +56,7 @@ export function ConsultingRoom({ actor }: { actor: Actor }) {
 
   return (
     <div className="consult">
-      <DayHeader title="Consulting room" date={date} onDate={setDate} feed={feed} />
+      <DayHeader title={dental ? "Dental room" : "Consulting room"} date={date} onDate={setDate} feed={feed} />
       {!day ? (
         feed.error ? (
           <ErrorNote error={feed.error} />
@@ -100,7 +101,7 @@ export function ConsultingRoom({ actor }: { actor: Actor }) {
             <WorkCounts actor={actor} />
           </nav>
           {selected ? (
-            <Encounter key={selected.id} appointment={selected} day={day} onChanged={feed.refresh} hasCurrent={Boolean(current && current.id !== selected.id)} />
+            <Encounter key={selected.id} appointment={selected} day={day} dental={dental} onChanged={feed.refresh} hasCurrent={Boolean(current && current.id !== selected.id)} />
           ) : (
             <div className="encounter">
               <Empty title="Choose a patient">Select a patient from your day to open the visit.</Empty>
@@ -175,7 +176,7 @@ function WorkCounts({ actor }: { actor: Actor }) {
   )
 }
 
-function Encounter({ appointment, day, onChanged, hasCurrent }: { appointment: Appointment; day: Day; onChanged: () => void; hasCurrent: boolean }) {
+function Encounter({ appointment, day, dental, onChanged, hasCurrent }: { appointment: Appointment; day: Day; dental: boolean; onChanged: () => void; hasCurrent: boolean }) {
   const action = useAction()
   const toast = useToast()
   const [confirmEnd, setConfirmEnd] = useState(false)
@@ -251,7 +252,7 @@ function Encounter({ appointment, day, onChanged, hasCurrent }: { appointment: A
         ) : null}
         {encounterId ? (
           <div className="encounter-work">
-            <EncounterRecord encounterId={encounterId} patient={p} onSigned={() => setChartKey((k) => k + 1)} />
+            <EncounterRecord encounterId={encounterId} patient={p} dental={dental} onSigned={() => setChartKey((k) => k + 1)} />
             <ChargePanel encounterId={encounterId} checkout={appointment.status === "ready_for_checkout" || appointment.status === "closed"} />
           </div>
         ) : null}

@@ -33,7 +33,7 @@ The default example enables the deterministic synthetic scan check. To use an in
 2. In the doctor view, begin the visit and verify the name and date of birth. Save a manual note and approve a charge slip. End the visit while the note is still a draft.
 3. In checkout, download the approved slip, mark it exported and record a mock acceptance with a reference such as `MOCK-INV-007`. Try an uncertain acknowledgement before recording it. Close the operational visit.
 4. In the doctor view, sign the note, confirm filing and export the signed PDF. Amend it and verify that the earlier revision is still available. In results, acknowledge the assigned report, upload a correction through intake and verify that it comes back for review.
-5. In the scheme queue, verify a synthetic request, prepare a response with one selected report, then have the clinician approve the exact package. Record the mock send and reconcile the acknowledgement. Use the second practice account to check that saved chart or report URLs remain inaccessible.
+5. In the scheme queue, verify a synthetic request and prepare a response with one selected report. The clinician records the disclosure authority before approving the exact package. Record the mock send and reconcile the acknowledgement. Use the second practice account to check that saved chart or report URLs remain inaccessible.
 
 ## Verification
 
@@ -46,4 +46,4 @@ bun run test ./tests/performance.bench.ts
 
 The test command creates an isolated disposable database on the configured local PostgreSQL instance. The connection needs permission to create a database. Install `pg_dump` and `psql` for the restore rehearsal. The [acceptance scenarios](practice-workspace-plan.md#13-performance-and-workflow-verification) include a two-role morning, a corrected report and a mock scheme response. Real patient records and external submissions belong to a separately approved pilot.
 
-For a synthetic backup, pause the app before dumping PostgreSQL and copying the encrypted report directory. Keep the report key and authentication secret separately. Restore to an empty dedicated database and a separate report directory, then sign in and verify a signed amendment and original report before relying on the copy. A patient's chart export serves a different purpose from this full-store restore.
+For a synthetic backup, pause the app before dumping PostgreSQL and copying the encrypted report directory. Keep the report key and authentication secret separately. Restore to an empty dedicated database and a separate report directory, then sign in and verify a signed amendment and original report before relying on the copy. The patient-level chart export is a JSON download with signed history, verified originals encoded in base64, and a manifest with provenance and file hashes.

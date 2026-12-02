@@ -15,6 +15,7 @@ export type AppointmentRow = {
   revision: number
   updatedAt: Date
   updatedBy: string
+  updatedByName: string
   walkIn: boolean
 }
 
@@ -23,13 +24,14 @@ export const appointmentFields = `
     'lastName', p.last_name, 'birthDate', p.birth_date::text) AS patient,
   a.clinician_id AS "clinicianId", a.starts_at AS "startsAt", a.ends_at AS "endsAt",
   a.status, a.arrived_at AS "arrivedAt", e.id AS "encounterId", a.revision,
-  a.updated_at AS "updatedAt", a.updated_by AS "updatedBy",
+  a.updated_at AS "updatedAt", a.updated_by AS "updatedBy", staff.name AS "updatedByName",
   (a.walk_in_request_id IS NOT NULL) AS "walkIn"
 `
 
 export const appointmentJoins = `
   FROM appointment a
   JOIN patient p ON p.practice_id = a.practice_id AND p.id = a.patient_id
+  JOIN membership staff ON staff.practice_id = a.practice_id AND staff.user_id = a.updated_by
   LEFT JOIN encounter e ON e.practice_id = a.practice_id AND e.appointment_id = a.id
 `
 
@@ -46,6 +48,7 @@ export function asAppointment(row: AppointmentRow): Appointment {
     revision: row.revision,
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
+    updatedByName: row.updatedByName,
     walkIn: row.walkIn,
   }
 }
@@ -141,6 +144,9 @@ async function withAppointmentConflict<T>(write: () => Promise<T>): Promise<T> {
     }
     if (error instanceof DatabaseError && error.constraint === "appointment_one_active_arrival") {
       throw new HttpError(409, "already_checked_in", "This patient already has an active visit.")
+    }
+    if (error instanceof DatabaseError && error.constraint === "appointment_one_current_consultation") {
+      throw new HttpError(409, "clinician_in_consultation", "End your current consultation before starting another.")
     }
     throw error
   }
@@ -269,7 +275,7 @@ export async function startOrEndConsultation(
   requireRole(actor, "clinician")
   await body(request)
 
-  return transaction(db, async (tx) => {
+  return withAppointmentConflict(() => transaction(db, async (tx) => {
     const appointment = await getAppointment(tx, actor.practiceId, id, true)
     requireAssignedClinician(actor, appointment)
     if (action === "start") {
@@ -291,5 +297,5 @@ export async function startOrEndConsultation(
       [actor.practiceId, appointment.encounterId])
     await audit(tx, actor, "encounter.ended", "encounter", appointment.encounterId)
     return setAppointmentStatus(tx, actor, id, "ready_for_checkout", "appointment.consultation_ended")
-  })
+  }))
 }

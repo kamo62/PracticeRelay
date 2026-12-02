@@ -149,7 +149,7 @@ function CheckoutDetail({ item, canAct, onChanged }: { item: Item; canAct: boole
         <div>
           <h2 id="co-title">{patientName(a.patient)}</h2>
           <p className="muted">
-            Visit {a.encounterId?.slice(0, 8) ?? "not started"}, last change by {a.updatedBy} at {practiceDateTime(a.updatedAt)}
+            Visit {a.encounterId?.slice(0, 8) ?? "not started"}, last change by {a.updatedByName} at {practiceDateTime(a.updatedAt)}
           </p>
         </div>
       </header>

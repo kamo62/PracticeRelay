@@ -610,7 +610,7 @@ function ExpectedResults({
                   return (
                     <tr key={x.id}>
                       <td>{x.test}</td>
-                      <td>{nameOf(x.patientId)}</td>
+                      <td>{x.patientName ?? nameOf(x.patientId)}</td>
                       <td className="num">{practiceDateTime(x.dueAt)}</td>
                       <td>{names.get(x.assigneeId) ?? "Assigned clinician"}</td>
                       <td>

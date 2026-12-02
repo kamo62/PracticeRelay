@@ -308,14 +308,15 @@ export function AcceptInvitation({ initialToken, onAccepted }: { initialToken: s
         <Field label="Invitation token">
           {(id) => <input id={id} required value={token} autoFocus={!initialToken} onChange={(e) => setToken(e.target.value)} />}
         </Field>
-        <Field label="New password" hint="At least 8 characters.">
+        <Field label="New password" hint="Use 12–128 characters.">
           {(id, d) => (
             <input
               id={id}
               aria-describedby={d}
               type="password"
               autoComplete="new-password"
-              minLength={8}
+              minLength={12}
+              maxLength={128}
               required
               autoFocus={Boolean(initialToken)}
               value={password}

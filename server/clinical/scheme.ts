@@ -33,6 +33,7 @@ const APPROVED_VISIBLE_STATES = new Set<SchemeState>([
 interface SchemeRequestRow {
   id: string
   patient_id: string
+  patient_name?: string
   reference: string
   title: string
   category: SchemeCategory
@@ -134,6 +135,7 @@ function mapRequestRow(
   const base: SchemeRequest = {
     id: req.id,
     patientId: req.patient_id,
+    patientName: req.patient_name,
     reference: req.reference,
     title: req.title,
     category: req.category,
@@ -143,6 +145,7 @@ function mapRequestRow(
     state: req.state,
     receiptReference: req.receipt_reference,
     decision: req.decision,
+    responseRevision: req.approved_revision ?? latest?.revision,
   }
   if (canViewResponse(actor, req, latest)) {
     base.response = latest ? mapResponseRow(latest) : null
@@ -174,10 +177,9 @@ async function fetchRequestAndMap(
   requestId: string,
 ): Promise<SchemeRequest> {
   const reqRes = await db.query<SchemeRequestRow>(
-    `SELECT id, patient_id, reference, title, category, recipient, due_at,
-            clinician_id, state, approved_revision, receipt_reference, decision
-       FROM scheme_request
-      WHERE practice_id = $1 AND id = $2`,
+    `SELECT sr.*, p.first_name || ' ' || p.last_name AS patient_name
+       FROM scheme_request sr JOIN patient p ON p.practice_id = sr.practice_id AND p.id = sr.patient_id
+      WHERE sr.practice_id = $1 AND sr.id = $2`,
     [actor.practiceId, requestId],
   )
   const req = reqRes.rows[0]
@@ -194,19 +196,17 @@ export async function listSchemeRequests(context: Context): Promise<Response> {
 
   const reqRes = seeAllInPractice
     ? await db.query<SchemeRequestRow>(
-        `SELECT id, patient_id, reference, title, category, recipient, due_at,
-                clinician_id, state, approved_revision, receipt_reference, decision
-           FROM scheme_request
-          WHERE practice_id = $1
-          ORDER BY (state IN ('resolved', 'withdrawn')) ASC, due_at ASC, created_at DESC`,
+        `SELECT sr.*, p.first_name || ' ' || p.last_name AS patient_name
+           FROM scheme_request sr JOIN patient p ON p.practice_id = sr.practice_id AND p.id = sr.patient_id
+          WHERE sr.practice_id = $1
+          ORDER BY (sr.state IN ('resolved', 'withdrawn')) ASC, sr.due_at ASC, sr.created_at DESC`,
         [actor.practiceId],
       )
     : await db.query<SchemeRequestRow>(
-        `SELECT id, patient_id, reference, title, category, recipient, due_at,
-                clinician_id, state, approved_revision, receipt_reference, decision
-           FROM scheme_request
-          WHERE practice_id = $1 AND clinician_id = $2
-          ORDER BY (state IN ('resolved', 'withdrawn')) ASC, due_at ASC, created_at DESC`,
+        `SELECT sr.*, p.first_name || ' ' || p.last_name AS patient_name
+           FROM scheme_request sr JOIN patient p ON p.practice_id = sr.practice_id AND p.id = sr.patient_id
+          WHERE sr.practice_id = $1 AND sr.clinician_id = $2
+          ORDER BY (sr.state IN ('resolved', 'withdrawn')) ASC, sr.due_at ASC, sr.created_at DESC`,
         [actor.practiceId, actor.userId],
       )
 
@@ -669,6 +669,9 @@ export async function approveSchemeResponse(
       }
       if (latest.approved_at !== null) {
         throw new HttpError(409, "already_approved", "This response revision is already approved.")
+      }
+      if (!latest.authority) {
+        throw new HttpError(409, "authority_pending", "Record the disclosure authority before approving this response.")
       }
       if (latest.recipient !== req.recipient) {
         throw new HttpError(

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { createApp } from "../server/app"
 import { database } from "../server/config"
 import { migrate } from "../scripts/migrate"
-import type { Appointment, Day, Patient } from "../shared/api"
+import type { Appointment, Chart, Day, Patient } from "../shared/api"
 import { client, enroll, memoryReports, namedUser, origin } from "./http-fixture"
 
 const date = "2030-06-12"
@@ -55,7 +55,24 @@ test("authenticated API under 100 synthetic sessions, historical diary data and 
         .map((practice, offset) => prepare(practice, index + offset))))
     }
 
-    const { accounts: [gp1, gp2, desk, observer] } = fixtures[0]
+    const { accounts: [gp1, gp2, desk, observer], patient: chartPatient } = fixtures[0]
+    const note = "Synthetic consultation history. ".repeat(20).trim()
+    await db.query(`
+      WITH historical_visits AS (
+        INSERT INTO encounter (practice_id, appointment_id, patient_id, clinician_id, started_at, ended_at)
+        SELECT practice_id, id, patient_id, clinician_id, starts_at, ends_at FROM appointment
+         WHERE practice_id = $1 AND patient_id = $2 AND clinician_id = $3
+         ORDER BY starts_at DESC LIMIT 100
+        RETURNING id, started_at
+      )
+      INSERT INTO clinical_note_revision (practice_id, encounter_id, patient_id, revision, text, status,
+        content_sha256, signed_at, signed_by_id, signed_by_name, filing_status, updated_by)
+      SELECT $1, id, $2, 1, $4, 'signed', $5, started_at, $3, 'Benchmark clinician', 'confirmed', $3
+        FROM historical_visits
+    `, [practices[0].id, chartPatient.id, gp1.userId, note, createHash("sha256").update(note).digest("hex")])
+    const chartRoute = `/api/patients/${chartPatient.id}/chart`
+    const chart = await (await gp1.call(chartRoute)).json() as Chart
+    expect(chart.notes).toHaveLength(100)
     const appointments: Appointment[] = []
     for (let index = 0; index < 50; index++) {
       const start = Date.parse(`${date}T09:00:00+02:00`) + Math.floor(index / 2) * 12 * 60_000
@@ -88,10 +105,21 @@ test("authenticated API under 100 synthetic sessions, historical diary data and 
 
     const fetches: number[] = []
     const core: number[] = []
+    const chartReads: number[] = []
+    const starts: number[] = []
+    const chargeApprovals: number[] = []
     let errors = 0
     const observed = new Map<string, number>()
     const confirmed = new Map<string, number>()
     const sessions = fixtures.flatMap(({ accounts }) => accounts)
+    const arrivals = appointments.map(() => Promise.withResolvers<void>())
+    const measured = async (durations: number[], call: typeof desk.call, ...args: Parameters<typeof desk.call>) => {
+      const before = performance.now()
+      const result = await networkCall(call, ...args)
+      durations.push(performance.now() - before)
+      if (!result.response.ok) errors++
+      return result
+    }
     const loadStarted = performance.now()
     await Promise.all([
       ...sessions.map(async ({ call }, index) => {
@@ -120,22 +148,46 @@ test("authenticated API under 100 synthetic sessions, historical diary data and 
           const { response } = await networkCall(desk.call, `/api/appointments/${id}/check-in`, "POST", { identityConfirmed: true })
           if (response.ok) confirmed.set(id, performance.now())
           else errors++
+          arrivals[index].resolve()
           core.push(performance.now() - before)
           await Bun.sleep(Math.max(0, 200 - (performance.now() - before)))
+        }
+      })(),
+      ...[gp1, gp2].map(async ({ call }, clinicianIndex) => {
+        for (let index = clinicianIndex; index < 20; index += 2) {
+          await arrivals[index].promise
+          const path = `/api/appointments/${appointments[index].id}`
+          const visit = await measured(starts, call, `${path}/start`, "POST", {})
+          if (!visit.response.ok) continue
+          const { encounterId } = JSON.parse(new TextDecoder().decode(visit.bytes)) as Appointment
+          await measured(chargeApprovals, call, `/api/encounters/${encounterId}/charge`, "PUT", {
+            revision: null, lines: [{ description: "Synthetic consultation", amountCents: 60_000 }],
+          })
+          if (!(await networkCall(call, `${path}/end`, "POST", {})).response.ok) errors++
+        }
+      }),
+      (async () => {
+        for (let index = 0; index < 20; index++) {
+          await measured(chartReads, gp1.call, chartRoute)
+          await Bun.sleep(400)
         }
       })(),
     ])
 
     const queueFreshness = Array.from(confirmed, ([id, at]) => Math.max(0, observed.get(id)! - at))
     console.log(JSON.stringify({
-      fixture: { practices: 20, namedSessions: sessions.length, historicalAppointments: 50_000, demoAppointments: 50 },
+      fixture: { practices: 20, namedSessions: sessions.length, historicalAppointments: 50_000, demoAppointments: 50, chartRecords: 100 },
       network: { emulatedRoundTripMs: 100, downloadMbps: 20, uploadMbps: 5 }, durationMs: Math.round(performance.now() - loadStarted),
-      errors, dayApi: sample(fetches), checkInApi: sample(core), observedQueueRefresh: sample(queueFreshness),
+      errors, dayApi: sample(fetches), chartApi: sample(chartReads), checkInApi: sample(core),
+      startVisitApi: sample(starts), approveChargeApi: sample(chargeApprovals), observedQueueRefresh: sample(queueFreshness),
     }, null, 2))
     expect(errors).toBe(0)
     expect(observed.size).toBe(appointments.length)
     expect(sample(fetches).p95Ms).toBeLessThanOrEqual(2500)
+    expect(sample(chartReads).p95Ms).toBeLessThanOrEqual(2500)
     expect(sample(core).p95Ms).toBeLessThanOrEqual(500)
+    expect(sample(starts).p95Ms).toBeLessThanOrEqual(500)
+    expect(sample(chargeApprovals).p95Ms).toBeLessThanOrEqual(500)
     expect(sample(queueFreshness).p95Ms).toBeLessThanOrEqual(5000)
   } finally {
     await db.end()

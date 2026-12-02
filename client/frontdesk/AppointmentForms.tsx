@@ -355,7 +355,7 @@ export function AppointmentDetail({
           ["Time", `${practiceTime(appointment.startsAt)} to ${practiceTime(appointment.endsAt)}`],
           ["Clinician", clinician],
           ["Arrived", appointment.arrivedAt ? `${practiceTime(appointment.arrivedAt)}${wait ? `, waiting ${wait}` : ""}` : "Not yet"],
-          ["Last change", `${appointment.updatedBy} at ${practiceDateTime(appointment.updatedAt)}`],
+          ["Last change", `${appointment.updatedByName} at ${practiceDateTime(appointment.updatedAt)}`],
         ]}
       />
       {canBook && appointment.status === "booked" ? (

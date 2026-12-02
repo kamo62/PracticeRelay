@@ -49,6 +49,7 @@ interface ReportRow {
 interface ExpectedResultRow {
   id: string
   patient_id: string
+  patient_name?: string
   test: string
   due_at: Date | string
   assignee_id: string
@@ -83,6 +84,7 @@ function mapExpectedRow(row: ExpectedResultRow): ExpectedResult {
   return {
     id: row.id,
     patientId: row.patient_id,
+    patientName: row.patient_name,
     test: row.test,
     dueAt: isoTimestamp(row.due_at),
     assigneeId: row.assignee_id,
@@ -250,8 +252,8 @@ export async function listReports(context: Context): Promise<Response> {
       )
 
   const expectedRes = await db.query<ExpectedResultRow>(
-    `SELECT e.id, e.patient_id, e.test, e.due_at, e.assignee_id, e.report_id
-       FROM expected_result e
+    `SELECT e.id, e.patient_id, p.first_name || ' ' || p.last_name AS patient_name, e.test, e.due_at, e.assignee_id, e.report_id
+       FROM expected_result e JOIN patient p ON p.practice_id = e.practice_id AND p.id = e.patient_id
       WHERE e.practice_id = $1
         AND (
           e.assignee_id = $2
@@ -599,7 +601,6 @@ export async function fileOrReassignReport(
       if (!pat.rows[0]) {
         throw new HttpError(404, "not_found", "The specified patient was not found in this practice.")
       }
-
       const assigneeId = await requireActiveClinician(tx, actor.practiceId, assigneeIdInput, "assigneeId")
 
       if (encounterId) {
@@ -988,6 +989,9 @@ export async function createExpectedResult(request: Request, context: Context): 
       )
       if (!pat.rows[0]) {
         throw new HttpError(404, "not_found", "The specified patient was not found in this practice.")
+      }
+      if (!await hasClinicianPatientAccess(tx, actor.practiceId, actor.userId, patientId)) {
+        throw new HttpError(403, "forbidden", "This patient is outside your clinical work.")
       }
       const assigneeId = await requireActiveClinician(tx, actor.practiceId, assigneeIdInput, "assigneeId")
 

@@ -105,7 +105,7 @@ export function SchemeWorkspace({ actor }: { actor: Actor }) {
                       <span className="work-main">
                         <strong>{r.title}</strong>
                         <span className="muted small">
-                          {CATEGORY[r.category]}, {r.reference}, {patientLabel(r.patientId)}
+                          {CATEGORY[r.category]}, {r.reference}, {r.patientName ?? patientLabel(r.patientId)}
                         </span>
                         <span className="work-next">Due {practiceDateTime(r.dueAt)}</span>
                       </span>
@@ -131,12 +131,12 @@ export function SchemeWorkspace({ actor }: { actor: Actor }) {
             />
           ) : selected ? (
             <RequestDetail
-              key={`${selected.id}-${selected.state}-${selected.response?.revision ?? 0}`}
+              key={`${selected.id}-${selected.state}-${selected.responseRevision ?? 0}`}
               request={selected}
               actor={actor}
               clinicians={clinicians.data}
               names={names}
-              patientLabel={patientLabel(selected.patientId)}
+              patientLabel={selected.patientName ?? patientLabel(selected.patientId)}
               onChanged={loaded.reload}
             />
           ) : (
@@ -183,6 +183,7 @@ function RequestDetail({
   const canRoute = isSender || actor.roles.includes("billing")
   const isAssignedClinician = actor.roles.includes("clinician") && r.clinicianId === actor.userId
   const response = r.response
+  const revision = r.responseRevision ?? response?.revision
   const terminal = TERMINAL.includes(r.state)
   const [rerouting, setRerouting] = useState(false)
   const [confirmWithdraw, setConfirmWithdraw] = useState(false)
@@ -190,8 +191,8 @@ function RequestDetail({
   const toast = useToast()
 
   const withdraw = async () => {
-    if (!response) return
-    const done = await action.run("withdraw", () => api.reconcileScheme(r.id, { revision: response.revision, withdraw: true }))
+    if (!revision) return
+    const done = await action.run("withdraw", () => api.reconcileScheme(r.id, { revision, withdraw: true }))
     setConfirmWithdraw(false)
     if (done) {
       toast("Request withdrawn")
@@ -232,7 +233,9 @@ function RequestDetail({
           </h3>
           <p className="muted small">
             For {response.recipient}
-            {response.reportId ? `, with report ${shortId(response.reportId)} revision ${response.reportRevision}` : ", no attachment"}
+            {response.reportId && response.reportRevision
+              ? <> with <a href={api.reportFileUrl(response.reportId, response.reportRevision)}>report revision {response.reportRevision}</a></>
+              : ", no attachment"}
             {response.authority ? `. Authority: ${response.authority}` : ""}
           </p>
           <pre className="note-text">{response.body}</pre>
@@ -247,21 +250,21 @@ function RequestDetail({
         <ResponseEditor request={r} onDone={onChanged} />
       ) : null}
 
-      {isSender && response ? <SenderActions request={r} revision={response.revision} onDone={onChanged} /> : null}
+      {canRoute && revision ? <SenderActions request={r} revision={revision} allowSend={isSender} onDone={onChanged} /> : null}
 
       {canRoute && !terminal && r.state !== "received" && !rerouting ? (
         <div className="row-actions">
           <Button size="sm" onClick={() => setRerouting(true)}>
             Change recipient or clinician
           </Button>
-          {isSender && response ? (
+          {isSender && revision ? (
             <Button size="sm" variant="danger" onClick={() => setConfirmWithdraw(true)}>
               Withdraw request
             </Button>
           ) : null}
         </div>
       ) : null}
-      {canRoute && !response && r.state !== "received" && !terminal ? (
+      {canRoute && ["verified", "awaiting_approval"].includes(r.state) ? (
         <p className="muted small">Waiting for the clinician to write and approve the response.</p>
       ) : null}
       <ErrorNote error={action.error} onDismiss={action.clear} />
@@ -386,7 +389,7 @@ function ResponseEditor({ request, onDone }: { request: SchemeRequest; onDone: (
           </select>
         )}
       </Field>
-      <Field label="Disclosure authority" hint="For example, the patient's signed consent reference.">
+      <Field label="Disclosure authority" hint="Required before approval. Use the documented authority reference.">
         {(id, d) => <input id={id} aria-describedby={d} value={authority} onChange={(e) => setAuthority(e.target.value)} />}
       </Field>
       <ErrorNote error={action.error} onDismiss={action.clear} />
@@ -398,7 +401,7 @@ function ResponseEditor({ request, onDone }: { request: SchemeRequest; onDone: (
           variant="primary"
           onClick={approve}
           pending={action.pending === "approve"}
-          disabled={!current || dirty || Boolean(current.approvedAt)}
+          disabled={!current?.authority || dirty || Boolean(current.approvedAt)}
           title={dirty ? "Save the response first" : undefined}
         >
           {current ? `Approve revision ${current.revision}` : "Approve"}
@@ -408,7 +411,9 @@ function ResponseEditor({ request, onDone }: { request: SchemeRequest; onDone: (
   )
 }
 
-function SenderActions({ request: r, revision, onDone }: { request: SchemeRequest; revision: number; onDone: () => Promise<void> }) {
+function SenderActions({ request: r, revision, allowSend, onDone }: {
+  request: SchemeRequest; revision: number; allowSend: boolean; onDone: () => Promise<void>
+}) {
   const [receipt, setReceipt] = useState("")
   const [decision, setDecision] = useState("")
   const action = useAction()
@@ -425,6 +430,7 @@ function SenderActions({ request: r, revision, onDone }: { request: SchemeReques
   }
 
   if (r.state === "ready") {
+    if (!allowSend) return null
     return (
       <div className="action-block">
         <h3>Send through the mock scheme channel</h3>

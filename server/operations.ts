@@ -1,6 +1,6 @@
 import { checkIn, createAppointment, startOrEndConsultation, updateAppointment } from "./operations/appointments"
 import { approveCharge, closeAppointment, downloadHandover, getCharge, getCheckout, recordHandover } from "./operations/billing"
-import { createPatient, getDay, getPatients, putAvailability } from "./operations/diary"
+import { createPatient, getClinicians, getDay, getPatients, putAvailability } from "./operations/diary"
 import { uuid } from "./operations/input"
 import type { Context } from "./platform"
 
@@ -10,6 +10,7 @@ export async function handleOperations(request: Request, context: Context): Prom
     case "GET /api/day": return getDay(request, context, searchParams.get("date"))
     case "PUT /api/day/availability": return Response.json(await putAvailability(request, context))
     case "GET /api/patients": return Response.json(await getPatients(context, searchParams.get("query")))
+    case "GET /api/clinicians": return Response.json(await getClinicians(context))
     case "POST /api/patients": return Response.json(await createPatient(request, context))
     case "POST /api/appointments": return Response.json(await createAppointment(request, context))
     case "POST /api/appointments/walk-in": return Response.json(await createAppointment(request, context, true))

@@ -222,7 +222,7 @@ function Encounter({ appointment, day, onChanged, hasCurrent }: { appointment: A
           </div>
           <div className="pinned-actions">
             {appointment.status === "arrived" ? (
-              <Button variant="primary" onClick={start} pending={action.pending === "start"} disabled={day.date !== today}>
+                <Button variant="primary" onClick={start} pending={action.pending === "start"} disabled={day.date !== today || hasCurrent}>
                 Start consultation
               </Button>
             ) : null}
@@ -241,7 +241,7 @@ function Encounter({ appointment, day, onChanged, hasCurrent }: { appointment: A
         ) : null}
         {appointment.status === "arrived" && hasCurrent ? (
           <InfoNote tone="warn">
-            <p>Another patient is still in consultation with you. End that visit first, or start this one if that patient has left.</p>
+            <p>End your current consultation before starting this visit.</p>
           </InfoNote>
         ) : null}
         {appointment.status === "no_show" || appointment.status === "cancelled" ? (
@@ -252,13 +252,13 @@ function Encounter({ appointment, day, onChanged, hasCurrent }: { appointment: A
         {encounterId ? (
           <div className="encounter-work">
             <EncounterRecord encounterId={encounterId} patient={p} onSigned={() => setChartKey((k) => k + 1)} />
-            <ChargePanel encounterId={encounterId} />
+            <ChargePanel encounterId={encounterId} checkout={appointment.status === "ready_for_checkout" || appointment.status === "closed"} />
           </div>
         ) : null}
       </section>
       <aside className="chart-pane" aria-label="Patient file">
-        {appointment.status === "booked" || appointment.status === "cancelled" || appointment.status === "no_show" ? (
-          <Empty title="The patient file opens with the visit">It loads once the patient has arrived, so the diary stays light.</Empty>
+        {!encounterId ? (
+          <Empty title="The patient file opens when you start the visit" />
         ) : (
           <ChartPanel patientId={p.id} encounterId={encounterId} refreshKey={chartKey} />
         )}

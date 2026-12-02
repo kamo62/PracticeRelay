@@ -33,14 +33,14 @@ export function createApp(db: Pool, options: { baseURL: string; secret: string; 
     } catch (error) {
       if (actor && error instanceof HttpError && [403, 404].includes(error.status)) {
         const area = pathname.split("/")[2]
-        const resource = ["day", "appointments", "patients", "encounters", "checkout", "reports", "results", "scheme", "team"].includes(area)
+        const resource = ["day", "appointments", "patients", "clinicians", "encounters", "checkout", "reports", "results", "scheme", "team"].includes(area)
           ? area : "api"
         await audit(db, actor, "access_denied", resource, correlationId).catch(() => {
           console.error("audit_write_failed", correlationId)
         })
       }
       if (error instanceof HttpError) {
-        return Response.json({ code: error.code, message: error.message }, { status: error.status })
+        return Response.json({ code: error.code, message: error.message, ...error.details }, { status: error.status })
       }
       console.error("request_failed", correlationId, error instanceof Error ? error.name : "unknown_error")
       return Response.json({

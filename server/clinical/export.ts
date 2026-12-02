@@ -279,6 +279,7 @@ export async function buildVerifiedChartExport(
       revisions: Array<Record<string, unknown>>
     }
   >()
+  const reportOriginals: Array<{ reportId: string; revision: number; contentBase64: string }> = []
 
   const manifestItems: Array<Record<string, unknown>> = signedNotes.map((n) => ({
     type: "signed_note",
@@ -303,6 +304,7 @@ export async function buildVerifiedChartExport(
     if (computed !== rev.sha256 || bytes.byteLength !== rev.sizeBytes) {
       throw new HttpError(500, "integrity_error", "Original report file integrity verification failed.")
     }
+    reportOriginals.push({ reportId: rev.reportId, revision: rev.revision, contentBase64: Buffer.from(bytes).toString("base64") })
 
     const downloadPath = `/api/reports/${rev.reportId}/file?revision=${rev.revision}`
     const revEntry = {
@@ -367,6 +369,7 @@ export async function buildVerifiedChartExport(
     exportedBy: input.exportedBy,
     practice: input.practice,
     ...payload,
+    reportOriginals,
     manifest: {
       generatedAt: input.exportedAt,
       signedNoteCount: signedNotes.length,

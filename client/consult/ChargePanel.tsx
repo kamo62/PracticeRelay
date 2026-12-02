@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import type { Charge, ChargeLine } from "../../shared/api"
 import { Badge, Button, ErrorNote, Loading, Section, useToast } from "../components/ui"
 import { api } from "../lib/api"
@@ -57,9 +57,22 @@ export function ChargeSummary({ charge }: { charge: Charge }) {
 }
 
 /** The assigned clinician approves services and any manual diagnosis code. Independent of note signing. */
-export function ChargePanel({ encounterId }: { encounterId: string }) {
+export function ChargePanel({ encounterId, checkout }: { encounterId: string; checkout: boolean }) {
   const loaded = useLoad(() => api.charge(encounterId), [encounterId])
   const [editing, setEditing] = useState(false)
+  const { reload } = loaded
+  useEffect(() => {
+    if (!checkout || editing) return
+    const refresh = () => {
+      if (document.visibilityState === "visible") void reload()
+    }
+    const timer = window.setInterval(refresh, 10_000)
+    window.addEventListener("focus", refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("focus", refresh)
+    }
+  }, [checkout, editing, reload])
   if (!loaded.data) return loaded.error ? <ErrorNote error={loaded.error} /> : <Loading label="Loading the charge slip" />
   const charge = loaded.data.charge
   return (
@@ -74,6 +87,7 @@ export function ChargePanel({ encounterId }: { encounterId: string }) {
         ) : null
       }
     >
+      <ErrorNote error={loaded.error} />
       {charge && !editing ? (
         <ChargeSummary charge={charge} />
       ) : (

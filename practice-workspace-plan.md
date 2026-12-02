@@ -133,13 +133,13 @@ MVP1 is the synthetic Phase 1 demonstration. Use PracticeRelay as the chart of r
 
 | Owner | Deliverable | Status |
 | --- | --- | --- |
-| Main thread | Shared contracts, test fixture, integration and acceptance | In progress |
-| Claude Opus 5.5 | Reception, clinician, billing, intake and team UI | In progress |
-| GPT-6.2 Sol | Operations API, diary, encounter start and mock biller handover | Integrated. PostgreSQL tests cover concurrency, practice boundaries and handover recovery. |
-| Gemini 4 Neon | Clinical API, sign-off, patient chart, results and mock scheme-response workflow | In progress |
-| Product and practice | Actual one-diary baseline, chart and biller reconciliation and Section 5/14 pilot gates | Outstanding |
+| Main thread | Shared contracts, test fixture, integration and acceptance | Local synthetic demo verified with PostgreSQL 16. The integrated rehearsal covers MFA, role and practice separation, signed revisions, a portable chart export and restoration of the database and encrypted originals. |
+| Claude Opus 5.5 | Reception, clinician, billing, intake and team UI | Integrated. Rehearsed the reception and consulting-room handoff in separate authenticated Chromium profiles, including keyboard check-in, note save, mock acceptance, checkout and subsequent signing and filing. |
+| GPT-6.2 Sol | Operations API, diary, encounter start and mock biller handover | Integrated. PostgreSQL tests cover concurrency, practice boundaries and handover recovery. The mock tracks outcomes by charge revision and does not assign distinct attempt IDs when resending that revision. |
+| Gemini 4 Neon | Clinical API, sign-off, patient chart, results and mock scheme-response workflow | Integrated. PostgreSQL tests cover signed revisions, corrected reports, covering clinicians and scheme authority, approval and acknowledgement. |
+| Product and practice | OpenEMR comparison, design-partner baseline, chart and biller reconciliation, cold-browser timing and Sections 5 and 14 release gates | Outstanding. Phase 0 discovery and pilot acceptance remain open. |
 
-An API load rehearsal used 20 synthetic practices, 100 authenticated sessions, 50,000 historical appointments, 50 demo-day appointments, five check-ins per second and an emulated 100 ms round trip at 20/5 Mbps. Over 15 seconds, p95 was 123 ms for the day query, 128 ms for check-in and 2.86 seconds for a second session to observe arrivals, with zero errors. This measures API and polling behaviour. Browser rendering, the chart target and partner workflow timing are separate checks.
+The local API rehearsal used 20 synthetic practices, 100 authenticated sessions, 50,000 historical appointments, 50 demo-day appointments, a chart with 100 signed records, five check-ins per second and an emulated 100 ms round trip at 20/5 Mbps. The 15-second run returned zero errors. The day query took 125 ms p95 (500 samples), chart query 168 ms (20), check-in 128 ms (50), start visit 127 ms (20) and charge approval 129 ms (20). A second session observed arrivals in 2.89 seconds p95 (50). These timings cover the API and polling, with cold-cache rendering and click-to-visible browser timings outstanding.
 
 ## 7. Medical-aid investigation and design
 

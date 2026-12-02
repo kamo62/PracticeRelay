@@ -74,7 +74,7 @@ test("a synthetic morning keeps diary, signed records, checkout, results and sch
     revision: booking.revision, startsAt: at("09:15"), endsAt: at("09:35"),
   })
   expect(conflict.status).toBe(409)
-  await ok<Appointment>(desk("/api/appointments/walk-in", "POST", {
+  const walkIn = await ok<Appointment>(desk("/api/appointments/walk-in", "POST", {
     ...firstSlot, patientId: similarPatient.id, startsAt: at("09:40"), endsAt: at("10:00"),
     identityConfirmed: true, requestId: crypto.randomUUID(),
   }))
@@ -84,6 +84,7 @@ test("a synthetic morning keeps diary, signed records, checkout, results and sch
   expect(day.appointments.filter((item) => item.id === appointment.id && item.status === "arrived")).toHaveLength(1)
 
   const started = await ok<Appointment>(doctor(`/api/appointments/${appointment.id}/start`, "POST", {}))
+  expect((await doctor(`/api/appointments/${walkIn.id}/start`, "POST", {})).status).toBe(409)
   const encounter = `/api/encounters/${started.encounterId}`
   const chartPath = `/api/patients/${patient.id}/chart`
   expect((await ok<Chart>(doctor(chartPath))).patient.id).toBe(patient.id)
@@ -158,8 +159,14 @@ test("a synthetic morning keeps diary, signed records, checkout, results and sch
   }))
   const scheme = `/api/scheme/${request.id}`
   await ok<SchemeRequest>(desk(`${scheme}/verify`, "POST", { verified: true, clinicianId, recipient: request.recipient }))
-  const response = await ok<SchemeRequest>(doctor(`${scheme}/response`, "PUT", {
+  const draftResponse = await ok<SchemeRequest>(doctor(`${scheme}/response`, "PUT", {
     revision: null, body: "Synthetic clinical motivation", reportId: correction.id, reportRevision: correction.revision,
+  }))
+  const missingAuthority = await doctor(`${scheme}/approve`, "POST", { revision: draftResponse.response!.revision })
+  expect(missingAuthority.status).toBe(409)
+  expect(await missingAuthority.json()).toMatchObject({ code: "authority_pending" })
+  const response = await ok<SchemeRequest>(doctor(`${scheme}/response`, "PUT", {
+    revision: draftResponse.response!.revision, body: "Synthetic clinical motivation", reportId: correction.id, reportRevision: correction.revision,
     authority: "Synthetic purpose-specific authority",
   }))
   const revision = response.response!.revision
@@ -173,8 +180,15 @@ test("a synthetic morning keeps diary, signed records, checkout, results and sch
   expect(resolved.receiptReference).toBe("MOCK-RECEIPT-7")
   expect(resolved.decision).toBe("partial")
   const operatorQueue = await ok<{requests: SchemeRequest[]}>(desk("/api/scheme"))
-  expect(operatorQueue.requests.find((item) => item.id === request.id)?.response?.body).toBeUndefined()
-  expect((await doctor(`${chartPath}/export`)).ok).toBe(true)
+  const tracked = operatorQueue.requests.find((item) => item.id === request.id)
+  expect(tracked).toMatchObject({ patientName: "Amahle Example", responseRevision: revision })
+  expect(tracked?.response?.body).toBeUndefined()
+  const exportFile = await ok<{ reportOriginals: Array<{ reportId: string; revision: number; contentBase64: string }> }>(
+    doctor(`${chartPath}/export`),
+  )
+  expect(exportFile.reportOriginals).toContainEqual({
+    reportId: lab.id, revision: lab.revision, contentBase64: Buffer.from(labBytes).toString("base64"),
+  })
   expect((await db.query("SELECT 1 FROM audit_event WHERE action = 'access_denied' LIMIT 1")).rowCount).toBe(1)
 
   // The backup is taken while this isolated app has no writes in flight.

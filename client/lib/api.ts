@@ -5,6 +5,7 @@ import type {
   Charge,
   ChargeLine,
   Chart,
+  Clinician,
   Day,
   ExpectedResult,
   Note,
@@ -98,6 +99,7 @@ export const api = {
   // Diary
   setAvailability: (input: { date: string; clinicianId: string; beginsAt: string; endsAt: string }) =>
     request<Day>("PUT", "/api/day/availability", input),
+  clinicians: () => request<{ clinicians: Clinician[] }>("GET", "/api/clinicians"),
   searchPatients: (query: string) => request<{ patients: Patient[] }>("GET", `/api/patients?query=${q(query)}`),
   registerPatient: (input: { firstName: string; lastName: string; birthDate: string; confirmDistinct?: boolean }) =>
     request<Patient>("POST", "/api/patients", input),

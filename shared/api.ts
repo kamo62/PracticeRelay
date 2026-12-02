@@ -23,6 +23,7 @@ export type Appointment = {
   revision: number
   updatedAt: string
   updatedBy: string
+  updatedByName: string
   walkIn: boolean
 }
 export type Day = {
@@ -89,6 +90,7 @@ export type Report = {
 export type ExpectedResult = {
   id: string
   patientId: string
+  patientName?: string
   test: string
   dueAt: string
   assigneeId: string
@@ -107,6 +109,7 @@ export type SchemeResponse = {
 export type SchemeRequest = {
   id: string
   patientId: string
+  patientName?: string
   reference: string
   title: string
   category: "authorisation" | "benefit" | "claim" | "appeal"
@@ -116,6 +119,7 @@ export type SchemeRequest = {
   state: SchemeState
   receiptReference: string | null
   decision: string | null
+  responseRevision?: number
   response?: SchemeResponse | null
 }
-export type ApiError = { code: string; message: string }
+export type ApiError = { code: string; message: string; candidates?: Patient[] }

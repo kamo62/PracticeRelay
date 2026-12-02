@@ -27,7 +27,7 @@ describe.skipIf(!connectionString)("operations with PostgreSQL", () => {
     admin = new Pool({ connectionString })
     await admin.query(`CREATE SCHEMA ${schema}`)
     db = new Pool({ connectionString, options: `-c search_path=${schema},public` })
-    for (const migration of ["001_platform.sql", "010_operations.sql", "011_single_active_arrival.sql"]) {
+    for (const migration of ["001_platform.sql", "010_operations.sql", "011_single_active_arrival.sql", "012_one_current_consultation.sql"]) {
       const file = Bun.file(new URL(`../db/migrations/${migration}`, import.meta.url))
       await db.query(await file.text())
     }

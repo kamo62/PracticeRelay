@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import type { Actor, Day, Patient } from "../../shared/api"
+import type { Actor, Clinician, Day, Patient } from "../../shared/api"
 import { audit, HttpError, one, requireRole, transaction, type Context, type Query } from "../platform"
 import { appointmentsOnDay, bookingClinician } from "./appointments"
 import { body, civilDate, instant, invalid, orderedRange, practiceTimeZone, requiredText } from "./input"
@@ -113,6 +113,15 @@ export async function getPatients(context: Context, queryParam: string | null): 
   return { patients: rows }
 }
 
+export async function getClinicians({ actor, db }: Context): Promise<{ clinicians: Clinician[] }> {
+  const { rows } = await db.query<Clinician>(`
+    SELECT user_id AS id, name FROM membership
+    WHERE practice_id = $1 AND revoked_at IS NULL AND 'clinician' = ANY(roles)
+    ORDER BY name, user_id
+  `, [actor.practiceId])
+  return { clinicians: rows }
+}
+
 export async function createPatient(request: Request, context: Context): Promise<Patient> {
   const { actor, db } = context
   requireRole(actor, "reception")
@@ -128,24 +137,25 @@ export async function createPatient(request: Request, context: Context): Promise
     // Case-insensitive duplicate screening and creation share the same lock.
     await tx.query(`
       SELECT pg_advisory_xact_lock(hashtextextended(
-        jsonb_build_array('patient', $1::uuid, lower($2::text), lower($3::text), $4::text)::text, 0
+        jsonb_build_array('patient', $1::uuid, lower($2::text))::text, 0
       ))
+    `, [actor.practiceId, lastName])
+    const { rows: candidates } = await tx.query<Patient>(`
+      SELECT id, first_name AS "firstName", last_name AS "lastName", birth_date::text AS "birthDate"
+      FROM patient WHERE practice_id = $1 AND lower(last_name) = lower($3)
+        AND lower(first_name) = lower($2)
+      ORDER BY (birth_date = $4) DESC, id
+      LIMIT 10
     `, [actor.practiceId, firstName, lastName, birthDate])
-    const { rows: [match] } = await tx.query(`
-      SELECT id FROM patient
-      WHERE practice_id = $1 AND lower(first_name) = lower($2)
-        AND lower(last_name) = lower($3) AND birth_date = $4
-      LIMIT 1
-    `, [actor.practiceId, firstName, lastName, birthDate])
-    if (match && input.confirmDistinct !== true) {
-      throw new HttpError(409, "potential_duplicate", "A patient has the same name and birth date. Select that patient or confirm a distinct registration.")
+    if (candidates.length && input.confirmDistinct !== true) {
+      throw new HttpError(409, "potential_duplicate", "Review possible matches before creating a separate record.", { candidates })
     }
 
     const patient = await one<Patient>(tx, `
       INSERT INTO patient (practice_id, first_name, last_name, birth_date) VALUES ($1, $2, $3, $4)
       RETURNING id, first_name AS "firstName", last_name AS "lastName", birth_date::text AS "birthDate"
     `, [actor.practiceId, firstName, lastName, birthDate])
-    await audit(tx, actor, match ? "patient.registered_distinct" : "patient.registered", "patient", patient.id)
+    await audit(tx, actor, candidates.length ? "patient.registered_distinct" : "patient.registered", "patient", patient.id)
     return patient
   })
 }

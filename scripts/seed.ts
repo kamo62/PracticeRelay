@@ -1,5 +1,7 @@
 import { createAuth } from "../server/auth"
 import { appConfig, database } from "../server/config"
+import { privateReports, reportScanner } from "../server/report-storage"
+import { seedWorkflow } from "./seed-workflow"
 
 const demoPassword = "Synthetic-practice-demo-2026"
 const practiceId = "b708d1bd-933f-4753-b793-f4732d5def19"
@@ -13,7 +15,7 @@ const users = [
   { address: "other", name: "Dr Nandi Dlamini", roles: ["clinician"] },
 ]
 
-const { baseURL, secret } = appConfig()
+const { baseURL, secret, reportPath, reportKey, scanner, demoScanner } = appConfig()
 const db = database()
 const auth = createAuth(db, baseURL, secret)
 try {
@@ -30,7 +32,8 @@ try {
       [user.address === "other" ? otherId : practiceId, account.user.id, user.name, user.roles],
     )
   }
-  console.log("Synthetic practice and staff accounts ready. See README.md for sign-in and the rehearsal.")
+  await seedWorkflow(db, privateReports(reportPath, reportKey, reportScanner(scanner, demoScanner)), practiceId)
+  console.log("Synthetic practice, staff, diary and clinical fixtures ready. See README.md for the rehearsal.")
 } finally {
   await db.end()
 }

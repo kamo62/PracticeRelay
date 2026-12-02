@@ -1,5 +1,5 @@
 import type { Pool, PoolClient, QueryResultRow } from "pg"
-import type { Actor, Role } from "../shared/api"
+import type { Actor, Patient, Role } from "../shared/api"
 
 export type Query = Pick<PoolClient, "query">
 
@@ -16,7 +16,7 @@ export interface Context {
 }
 
 export class HttpError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  constructor(public status: number, public code: string, message: string, public details?: { candidates: Patient[] }) {
     super(message)
   }
 }

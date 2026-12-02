@@ -1,6 +1,6 @@
 import { PDFDocument } from "pdf-lib"
 import type { Pool } from "pg"
-import type { Actor, Appointment, Chart, Day, Note, Patient, SchemeRequest } from "../shared/api"
+import type { Actor, Appointment, Charge, Chart, Day, ExpectedResult, Note, Patient, SchemeRequest } from "../shared/api"
 import { handleClinical } from "../server/clinical"
 import { handleOperations } from "../server/operations"
 import type { ReportStorage } from "../server/platform"
@@ -105,30 +105,37 @@ export async function seedWorkflow(db: Pool, reports: ReportStorage, practiceId:
     await send(doctor, `${encounter}/note/filing`, "POST", { revision: signed.revision, status: "confirmed" })
   }
 
-  if (past.status === "in_consultation") {
-    const charge = await send<{ revision: number }>(doctor, `${encounter}/charge`, "PUT", {
+  if (past.status === "in_consultation" || past.status === "ready_for_checkout") {
+    const current = await send<{ charge: Charge | null }>(doctor, `${encounter}/charge`)
+    const charge = current.charge ?? await send<Charge>(doctor, `${encounter}/charge`, "PUT", {
       revision: null, lines: [{ description: "Synthetic previous consult", amountCents: 58000 }],
     })
-    await send(doctor, `/api/appointments/${past.id}/end`, "POST", {})
-    await send(desk, `${encounter}/handover`, "POST", { revision: charge.revision, status: "exported" })
-    await send(desk, `${encounter}/handover`, "POST", { revision: charge.revision, status: "accepted", invoiceReference: "MOCK-BASELINE-001" })
+    if (past.status === "in_consultation") await send(doctor, `/api/appointments/${past.id}/end`, "POST", {})
+    if (charge.status === "pending" || charge.status === "failed") {
+      await send(desk, `${encounter}/handover`, "POST", { revision: charge.revision, status: "exported" })
+    }
+    if (charge.status !== "accepted") {
+      await send(desk, `${encounter}/handover`, "POST", { revision: charge.revision, status: "accepted", invoiceReference: "MOCK-BASELINE-001" })
+    }
     await send(desk, `/api/appointments/${past.id}/close`, "POST", {})
   }
 
-  if (!currentChart.reports.length) {
-    for (const [title, studyReference] of [["Pathology report", ""], ["MRI report", "SYN-STUDY-894"]]) {
-      const doc = await PDFDocument.create()
-      doc.addPage().drawText(`${title} — synthetic fixture`, { x: 36, y: 760, size: 14 })
-      const form = new FormData()
-      for (const [field, value] of Object.entries({
-        title, studyReference, source: "Synthetic Diagnostics", reportDate: prior, patientId: lead.id,
-        encounterId: past.encounterId, assigneeId: doctor.userId, dueAt: at(date, "12:00"),
-      })) {
-        if (value) form.set(field, value)
-      }
-      form.set("file", new Blob([new Uint8Array(await doc.save())], { type: "application/pdf" }), "synthetic-report.pdf")
-      await send(desk, "/api/reports", "POST", form)
+  for (const [title, studyReference] of [["Pathology report", ""], ["MRI report", "SYN-STUDY-894"]]) {
+    if (currentChart.reports.some((report) => report.title === title)) continue
+    const doc = await PDFDocument.create()
+    doc.addPage().drawText(`${title} — synthetic fixture`, { x: 36, y: 760, size: 14 })
+    const form = new FormData()
+    for (const [field, value] of Object.entries({
+      title, studyReference, source: "Synthetic Diagnostics", reportDate: prior, patientId: lead.id,
+      encounterId: past.encounterId, assigneeId: doctor.userId, dueAt: at(date, "12:00"),
+    })) {
+      if (value) form.set(field, value)
     }
+    form.set("file", new Blob([new Uint8Array(await doc.save())], { type: "application/pdf" }), "synthetic-report.pdf")
+    await send(desk, "/api/reports", "POST", form)
+  }
+  const review = await send<{ expected: ExpectedResult[] }>(doctor, "/api/reports")
+  if (!review.expected.some(({ patientId, test }) => patientId === lead.id && test === "Synthetic follow-up result")) {
     await send(doctor, "/api/results/expected", "POST", {
       patientId: lead.id, test: "Synthetic follow-up result", dueAt: at(prior, "15:00"), assigneeId: doctor.userId,
     })

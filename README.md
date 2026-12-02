@@ -41,6 +41,7 @@ The default example enables the deterministic synthetic scan check. To use an in
 bun run check
 bun run build
 bun run test
+bun run test ./tests/performance.bench.ts
 ```
 
 The test command creates an isolated disposable database on the configured local PostgreSQL instance. The connection needs permission to create a database. Install `pg_dump` and `psql` for the restore rehearsal. The [acceptance scenarios](practice-workspace-plan.md#13-performance-and-workflow-verification) include a two-role morning, a corrected report and a mock scheme response. Real patient records and external submissions belong to a separately approved pilot.

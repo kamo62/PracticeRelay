@@ -139,6 +139,8 @@ MVP1 is the synthetic Phase 1 demonstration. Use PracticeRelay as the chart of r
 | Gemini 4 Neon | Clinical API, sign-off, patient chart, results and mock scheme-response workflow | In progress |
 | Product and practice | Actual one-diary baseline, chart and biller reconciliation and Section 5/14 pilot gates | Outstanding |
 
+An API load rehearsal used 20 synthetic practices, 100 authenticated sessions, 50,000 historical appointments, 50 demo-day appointments, five check-ins per second and an emulated 100 ms round trip at 20/5 Mbps. Over 15 seconds, p95 was 123 ms for the day query, 128 ms for check-in and 2.86 seconds for a second session to observe arrivals, with zero errors. This measures API and polling behaviour. Browser rendering, the chart target and partner workflow timing are separate checks.
+
 ## 7. Medical-aid investigation and design
 
 The first-release path moves clinician-approved billing data to the practice's existing biller or bureau. Name one authoritative system for invoice issuance, payment allocation and correction on each path. If the biller issues the account, PracticeRelay hands over a checkout summary with a stable reference for matching and links the returned invoice number. If PracticeRelay issues it, the receiver must accept that reference and reconcile a correction without issuing a second invoice. Validate the actual format with the receiving biller before live use. Test a rejected import, a successful import with a lost acknowledgement, retry and corrected re-export. Keep the invoice identity stable, increment the revision on correction and confirm matching on the receiving side before repeating an uncertain handover. Show handover status separately from claim submission and payment.

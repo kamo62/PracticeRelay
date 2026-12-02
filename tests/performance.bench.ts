@@ -78,7 +78,8 @@ test("authenticated API under 100 synthetic sessions, historical diary data and 
 
     // Split the emulated 100 ms RTT around the real authenticated app request.
     const networkCall = async (call: typeof desk.call, ...args: Parameters<typeof desk.call>) => {
-      await Bun.sleep(50)
+      const uploadBytes = args[2] ? new TextEncoder().encode(JSON.stringify(args[2])).byteLength : 0
+      await Bun.sleep(50 + (uploadBytes * 8 / 5_000))
       const response = await call(...args)
       const bytes = await response.arrayBuffer()
       await Bun.sleep(50 + (bytes.byteLength * 8 / 20_000))
@@ -86,10 +87,9 @@ test("authenticated API under 100 synthetic sessions, historical diary data and 
     }
 
     const fetches: number[] = []
-    const queueFreshness: number[] = []
     const core: number[] = []
     let errors = 0
-    let observed = new Set<string>()
+    const observed = new Map<string, number>()
     const confirmed = new Map<string, number>()
     const sessions = fixtures.flatMap(({ accounts }) => accounts)
     const loadStarted = performance.now()
@@ -106,10 +106,7 @@ test("authenticated API under 100 synthetic sessions, historical diary data and 
             if (call === observer.call) {
               const snapshot = JSON.parse(new TextDecoder().decode(bytes)) as Day
               for (const { id, arrivedAt } of snapshot.appointments) {
-                if (arrivedAt && confirmed.has(id) && !observed.has(id)) {
-                  queueFreshness.push(performance.now() - confirmed.get(id)!)
-                  observed.add(id)
-                }
+                if (arrivedAt && !observed.has(id)) observed.set(id, performance.now())
               }
             }
           } else if (response.status !== 304) errors++
@@ -129,9 +126,10 @@ test("authenticated API under 100 synthetic sessions, historical diary data and 
       })(),
     ])
 
+    const queueFreshness = Array.from(confirmed, ([id, at]) => Math.max(0, observed.get(id)! - at))
     console.log(JSON.stringify({
       fixture: { practices: 20, namedSessions: sessions.length, historicalAppointments: 50_000, demoAppointments: 50 },
-      network: { emulatedRoundTripMs: 100, downloadMbps: 20 }, durationMs: Math.round(performance.now() - loadStarted),
+      network: { emulatedRoundTripMs: 100, downloadMbps: 20, uploadMbps: 5 }, durationMs: Math.round(performance.now() - loadStarted),
       errors, dayApi: sample(fetches), checkInApi: sample(core), observedQueueRefresh: sample(queueFreshness),
     }, null, 2))
     expect(errors).toBe(0)

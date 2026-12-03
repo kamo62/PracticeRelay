@@ -1,0 +1,215 @@
+{
+  "currency": "ZAR",
+  "cases": [
+    {
+      "claim": "CLM-201",
+      "service_line": "LINE-201",
+      "billed_cents": 150000,
+      "scenario": "Part payment, contractual adjustment and approved hardship write-off",
+      "booking": "B-201",
+      "submitted_at": "2026-11-30T14:05:00+02:00"
+    },
+    {
+      "claim": "CLM-202",
+      "service_line": "LINE-202",
+      "billed_cents": 100000,
+      "scenario": "Verified patient shortfall with a prepayment",
+      "booking": "B-202",
+      "submitted_at": "2026-11-30T14:50:00+02:00"
+    },
+    {
+      "claim": "CLM-203",
+      "service_line": "LINE-203",
+      "billed_cents": 120000,
+      "scenario": "Possible prescribed minimum benefit, resolved by scheme reprocessing",
+      "booking": "B-203",
+      "submitted_at": "2026-11-30T14:51:00+02:00"
+    },
+    {
+      "claim": "CLM-204",
+      "service_line": "LINE-204",
+      "billed_cents": 80000,
+      "scenario": "Missing documentation, claim needs follow-up",
+      "booking": "B-204",
+      "submitted_at": "2026-11-30T15:25:00+02:00"
+    }
+  ],
+  "events": [
+    {
+      "id": "PAY-202-P",
+      "claim": "CLM-202",
+      "kind": "receipt",
+      "payer": "patient",
+      "method": "card",
+      "amount_cents": 20000,
+      "purpose": "prepayment",
+      "occurred_at": "2026-11-30T14:10:00+02:00"
+    },
+    {
+      "id": "PAY-201-S",
+      "claim": "CLM-201",
+      "kind": "receipt",
+      "payer": "scheme",
+      "method": "eft",
+      "amount_cents": 99000,
+      "occurred_at": "2026-12-04T09:00:00+02:00"
+    },
+    {
+      "id": "ADJ-201-1",
+      "claim": "CLM-201",
+      "kind": "adjudication",
+      "revision": 1,
+      "scheme_payable_cents": 99000,
+      "contractual_adjustment_cents": 21000,
+      "patient_responsibility_cents": 30000,
+      "in_review_cents": 0,
+      "reviewed_by": "MOCK-BILLER",
+      "evidence": "MOCK-REMIT-201-LINE-201",
+      "occurred_at": "2026-12-03T11:00:00+02:00"
+    },
+    {
+      "id": "PAY-201-P",
+      "claim": "CLM-201",
+      "kind": "receipt",
+      "payer": "patient",
+      "method": "card",
+      "amount_cents": 10000,
+      "occurred_at": "2026-12-08T10:00:00+02:00"
+    },
+    {
+      "id": "WO-201-1",
+      "claim": "CLM-201",
+      "kind": "write_off",
+      "amount_cents": 8000,
+      "approved_by": "MOCK-MANAGER",
+      "reason": "Hardship waiver",
+      "occurred_at": "2026-12-10T09:00:00+02:00"
+    },
+    {
+      "id": "WO-201-REV",
+      "claim": "CLM-201",
+      "kind": "write_off_reversal",
+      "reverses": "WO-201-1",
+      "approved_by": "MOCK-MANAGER",
+      "reason": "Approval document confirmed R50, not R80",
+      "occurred_at": "2026-12-10T09:15:00+02:00"
+    },
+    {
+      "id": "WO-201-2",
+      "claim": "CLM-201",
+      "kind": "write_off",
+      "amount_cents": 5000,
+      "approved_by": "MOCK-MANAGER",
+      "reason": "Corrected hardship waiver",
+      "approval_reference": "MOCK-APPROVAL-50",
+      "occurred_at": "2026-12-10T09:20:00+02:00"
+    },
+    {
+      "id": "WO-201-3",
+      "claim": "CLM-201",
+      "kind": "write_off",
+      "amount_cents": 16000,
+      "approved_by": "MOCK-MANAGER",
+      "reason": "Would exceed remaining patient balance",
+      "occurred_at": "2026-12-10T09:21:00+02:00"
+    },
+    {
+      "id": "ADJ-202-1",
+      "claim": "CLM-202",
+      "kind": "adjudication",
+      "revision": 1,
+      "scheme_payable_cents": 66000,
+      "contractual_adjustment_cents": 0,
+      "patient_responsibility_cents": 34000,
+      "in_review_cents": 0,
+      "reviewed_by": "MOCK-BILLER",
+      "evidence": "MOCK-REMIT-202-LINE-202",
+      "occurred_at": "2026-12-07T11:00:00+02:00"
+    },
+    {
+      "id": "PAY-202-S",
+      "claim": "CLM-202",
+      "kind": "receipt",
+      "payer": "scheme",
+      "method": "eft",
+      "amount_cents": 66000,
+      "occurred_at": "2026-12-08T11:00:00+02:00"
+    },
+    {
+      "id": "ADJ-203-1",
+      "claim": "CLM-203",
+      "kind": "adjudication",
+      "revision": 1,
+      "scheme_payable_cents": 79200,
+      "contractual_adjustment_cents": 0,
+      "patient_responsibility_cents": 0,
+      "in_review_cents": 40800,
+      "review_reason": "possible_pmb",
+      "occurred_at": "2026-12-14T08:00:00+02:00"
+    },
+    {
+      "id": "PAY-203-S1",
+      "claim": "CLM-203",
+      "kind": "receipt",
+      "payer": "scheme",
+      "method": "eft",
+      "amount_cents": 79200,
+      "occurred_at": "2026-12-14T10:00:00+02:00"
+    },
+    {
+      "id": "ADJ-204-1",
+      "claim": "CLM-204",
+      "kind": "adjudication",
+      "revision": 1,
+      "scheme_payable_cents": 0,
+      "contractual_adjustment_cents": 0,
+      "patient_responsibility_cents": 0,
+      "in_review_cents": 80000,
+      "review_reason": "documentation_required",
+      "occurred_at": "2026-12-14T11:00:00+02:00"
+    },
+    {
+      "id": "PAY-203-S2",
+      "claim": "CLM-203",
+      "kind": "receipt",
+      "payer": "scheme",
+      "method": "eft",
+      "amount_cents": 40800,
+      "occurred_at": "2026-12-17T09:00:00+02:00"
+    },
+    {
+      "id": "ADJ-203-2",
+      "claim": "CLM-203",
+      "kind": "adjudication",
+      "revision": 2,
+      "replaces_revision": 1,
+      "scheme_payable_cents": 120000,
+      "contractual_adjustment_cents": 0,
+      "patient_responsibility_cents": 0,
+      "in_review_cents": 0,
+      "evidence": "MOCK-REPROCESSING-203",
+      "occurred_at": "2026-12-16T15:00:00+02:00"
+    },
+    {
+      "id": "PAY-203-S2",
+      "claim": "CLM-203",
+      "kind": "receipt",
+      "payer": "scheme",
+      "method": "eft",
+      "amount_cents": 40800,
+      "occurred_at": "2026-12-17T09:00:00+02:00"
+    },
+    {
+      "id": "ADJ-203-1",
+      "claim": "CLM-203",
+      "kind": "adjudication",
+      "revision": 1,
+      "scheme_payable_cents": 79200,
+      "contractual_adjustment_cents": 0,
+      "patient_responsibility_cents": 0,
+      "in_review_cents": 40800,
+      "review_reason": "possible_pmb",
+      "occurred_at": "2026-12-14T08:00:00+02:00"
+    }
+  ]
+}

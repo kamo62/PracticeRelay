@@ -1,0 +1,45 @@
+{
+  "id": "SYNTH-MONTH-END",
+  "practice_day": "2026-11-30",
+  "reconciliation_through": "2026-12-18",
+  "time_zone": "Africa/Johannesburg",
+  "currency": "ZAR",
+  "inputs": {
+    "bookings": "month-end/bookings.json",
+    "checkout_deliveries": "month-end/billing-events.jsonl",
+    "biller_remittance": "month-end/remittance.csv",
+    "bank_statement": "month-end/bank.csv",
+    "medical_aid_claims": "medical-aid/claim-events.json"
+  },
+  "expected": {
+    "bookings_checkout_and_bank": "month-end/expected.json",
+    "medical_aid": "medical-aid/expected-ledger.json",
+    "practice_totals": "expected-practice-day.json"
+  },
+  "join_keys": {
+    "visit": "booking",
+    "medical_aid_service_line": [
+      "claim",
+      "service_line"
+    ],
+    "bank_transaction": "transaction_id"
+  },
+  "replay_variants": [
+    {
+      "id": "normal",
+      "description": "Play the diary in event order, then reconcile the remaining inputs in delivery order."
+    },
+    {
+      "id": "bank_first",
+      "description": "Stage the bank statement before receiving the matching remittance and checkout acknowledgements."
+    },
+    {
+      "id": "repeated_delivery",
+      "description": "Deliver the bank statement and scheme events again using their original event IDs."
+    },
+    {
+      "id": "crash_recovery",
+      "description": "Interrupt after staging the R1,300 batch and at both sides of posting the R50 write-off. Resume from the same inputs."
+    }
+  ]
+}

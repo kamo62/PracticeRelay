@@ -1,0 +1,3 @@
+remittance_line_id,settlement_reference,invoice_reference,invoice_revision,amount_cents
+MOCK-REM-001,MOCK-SET-001,MOCK-INV-101,1,60000
+MOCK-REM-002,MOCK-SET-001,MOCK-INV-102,1,70000

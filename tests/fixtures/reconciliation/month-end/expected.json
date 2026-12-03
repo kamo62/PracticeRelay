@@ -1,0 +1,223 @@
+{
+  "currency": "ZAR",
+  "time_zone": "Africa/Johannesburg",
+  "booking_decisions": [
+    {
+      "id": "BOOK-02",
+      "outcome": "blocked",
+      "code": "clinician_overlap",
+      "conflicts_with": "B-101"
+    },
+    {
+      "id": "BOOK-03",
+      "outcome": "blocked",
+      "code": "patient_overlap",
+      "conflicts_with": "B-101"
+    },
+    {
+      "id": "BOOK-05",
+      "outcome": "blocked",
+      "code": "resource_overlap",
+      "conflicts_with": "B-104"
+    },
+    {
+      "id": "BOOK-10",
+      "outcome": "blocked",
+      "code": "outside_clinician_availability"
+    },
+    {
+      "id": "BOOK-12",
+      "outcome": "blocked",
+      "code": "stale_revision",
+      "conflicts_with": "B-106"
+    },
+    {
+      "id": "BOOK-21",
+      "outcome": "reused",
+      "code": "existing_arrival",
+      "conflicts_with": "B-106"
+    },
+    {
+      "id": "BOOK-25",
+      "outcome": "reused",
+      "code": "existing_walk_in",
+      "conflicts_with": "B-108"
+    },
+    {
+      "id": "BOOK-26",
+      "outcome": "blocked",
+      "code": "no_show_cannot_check_in",
+      "conflicts_with": "B-107"
+    }
+  ],
+  "final_booking_states": {
+    "B-101": "ready_for_checkout",
+    "B-104": "ready_for_checkout",
+    "B-106": "ready_for_checkout",
+    "B-107": "no_show",
+    "B-108": "ready_for_checkout",
+    "B-109": "cancelled",
+    "B-110": "ready_for_checkout",
+    "B-201": "ready_for_checkout",
+    "B-202": "ready_for_checkout",
+    "B-203": "ready_for_checkout",
+    "B-204": "ready_for_checkout"
+  },
+  "completed_encounter_bookings": [
+    "B-101",
+    "B-104",
+    "B-106",
+    "B-108",
+    "B-110",
+    "B-201",
+    "B-202",
+    "B-203",
+    "B-204"
+  ],
+  "billing_controls": [
+    {
+      "id": "BILL-004",
+      "outcome": "blocked",
+      "code": "handover_unresolved"
+    },
+    {
+      "id": "BILL-014",
+      "outcome": "review",
+      "code": "acknowledgement_without_completed_encounter"
+    },
+    {
+      "id": "BILL-018",
+      "outcome": "duplicate_delivery_ignored"
+    },
+    {
+      "id": "BILL-022",
+      "outcome": "stale_acknowledgement_ignored",
+      "current_invoice_revision": 2
+    }
+  ],
+  "ledger_entries": [
+    {
+      "transaction_id": "BANK-001",
+      "allocation": "REM-001",
+      "invoice_reference": "MOCK-INV-101",
+      "invoice_revision": 1,
+      "kind": "payment",
+      "net_cents": 60000
+    },
+    {
+      "transaction_id": "BANK-001",
+      "allocation": "REM-002",
+      "invoice_reference": "MOCK-INV-104",
+      "invoice_revision": 1,
+      "kind": "payment",
+      "net_cents": 70000
+    },
+    {
+      "transaction_id": "BANK-002",
+      "invoice_reference": "MOCK-INV-101",
+      "invoice_revision": 1,
+      "kind": "payment",
+      "net_cents": 20000
+    },
+    {
+      "transaction_id": "BANK-005",
+      "invoice_reference": "MOCK-INV-101",
+      "invoice_revision": 2,
+      "kind": "refund",
+      "net_cents": -10000
+    },
+    {
+      "transaction_id": "BANK-006",
+      "related_transaction_id": "BANK-001",
+      "allocation": "REM-002",
+      "invoice_reference": "MOCK-INV-104",
+      "invoice_revision": 1,
+      "kind": "partial_chargeback",
+      "net_cents": -20000
+    }
+  ],
+  "invoice_accounts": [
+    {
+      "invoice_reference": "MOCK-INV-101",
+      "accepted_revision": 2,
+      "invoiced_cents": 65000,
+      "net_received_cents": 70000,
+      "balance_cents": -5000
+    },
+    {
+      "invoice_reference": "MOCK-INV-104",
+      "accepted_revision": 1,
+      "invoiced_cents": 70000,
+      "net_received_cents": 50000,
+      "balance_cents": 20000
+    },
+    {
+      "invoice_reference": "MOCK-INV-106",
+      "accepted_revision": 1,
+      "invoiced_cents": 50000,
+      "net_received_cents": 0,
+      "balance_cents": 50000
+    },
+    {
+      "invoice_reference": "MOCK-INV-108",
+      "accepted_revision": 1,
+      "invoiced_cents": 50000,
+      "net_received_cents": 0,
+      "balance_cents": 50000
+    }
+  ],
+  "pending_charge": {
+    "booking": "B-110",
+    "status": "uncertain",
+    "approved_cents": 45000
+  },
+  "deduplicated_bank_ids": [
+    "BANK-001"
+  ],
+  "unallocated_bank_items": [
+    {
+      "transaction_id": "BANK-003",
+      "amount_cents": 50000,
+      "reasons": [
+        "ambiguous_payment"
+      ],
+      "candidates": [
+        "MOCK-INV-106",
+        "MOCK-INV-108"
+      ]
+    },
+    {
+      "transaction_id": "BANK-004",
+      "amount_cents": 44000,
+      "reasons": [
+        "invoice_acceptance_unresolved",
+        "settlement_amount_mismatch"
+      ],
+      "remittance_amount_cents": 45000,
+      "shortfall_cents": 1000
+    }
+  ],
+  "reporting_days": [
+    {
+      "date": "2026-11-30",
+      "net_bank_cents": 244000,
+      "net_allocated_cents": 150000,
+      "unallocated_cents": 94000
+    },
+    {
+      "date": "2026-12-01",
+      "net_bank_cents": -30000,
+      "net_allocated_cents": -30000,
+      "unallocated_cents": 0
+    }
+  ],
+  "totals": {
+    "net_bank_cents": 214000,
+    "net_allocated_cents": 120000,
+    "unallocated_cents": 94000,
+    "issued_invoice_cents": 235000,
+    "open_balance_cents": 120000,
+    "credit_cents": 5000,
+    "net_account_balance_cents": 115000
+  }
+}

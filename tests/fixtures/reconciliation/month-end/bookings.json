@@ -1,0 +1,411 @@
+{
+  "practice_id": "SYNTH-MONTH-END",
+  "time_zone": "Africa/Johannesburg",
+  "date": "2026-11-30",
+  "no_show_grace_minutes": 15,
+  "resources": {
+    "ROOM-1": "consulting room",
+    "ROOM-2": "consulting room",
+    "CHAIR-1": "shared dental chair"
+  },
+  "clinicians": {
+    "GP-1": {
+      "profession": "doctor",
+      "available_from": "08:00",
+      "available_until": "17:00"
+    },
+    "GP-2": {
+      "profession": "doctor",
+      "available_from": "08:00",
+      "available_until": "16:00"
+    },
+    "DENT-1": {
+      "profession": "dentist",
+      "available_from": "08:00",
+      "available_until": "17:00"
+    },
+    "DENT-2": {
+      "profession": "dentist",
+      "available_from": "08:00",
+      "available_until": "17:00"
+    }
+  },
+  "events": [
+    {
+      "id": "BOOK-01",
+      "action": "book",
+      "booking": "B-101",
+      "at": "2026-11-30T07:10:00+02:00",
+      "patient": "P-01",
+      "clinician": "GP-1",
+      "room": "ROOM-1",
+      "starts_at": "2026-11-30T09:00:00+02:00",
+      "ends_at": "2026-11-30T09:30:00+02:00"
+    },
+    {
+      "id": "BOOK-02",
+      "action": "book",
+      "booking": "B-102",
+      "at": "2026-11-30T07:11:00+02:00",
+      "patient": "P-02",
+      "clinician": "GP-1",
+      "room": "ROOM-2",
+      "starts_at": "2026-11-30T09:15:00+02:00",
+      "ends_at": "2026-11-30T09:35:00+02:00"
+    },
+    {
+      "id": "BOOK-03",
+      "action": "book",
+      "booking": "B-103",
+      "at": "2026-11-30T07:12:00+02:00",
+      "patient": "P-01",
+      "clinician": "DENT-1",
+      "room": "CHAIR-1",
+      "starts_at": "2026-11-30T09:15:00+02:00",
+      "ends_at": "2026-11-30T09:45:00+02:00"
+    },
+    {
+      "id": "BOOK-04",
+      "action": "book",
+      "booking": "B-104",
+      "at": "2026-11-30T07:13:00+02:00",
+      "patient": "P-02",
+      "clinician": "DENT-1",
+      "room": "CHAIR-1",
+      "starts_at": "2026-11-30T09:00:00+02:00",
+      "ends_at": "2026-11-30T09:30:00+02:00"
+    },
+    {
+      "id": "BOOK-05",
+      "action": "book",
+      "booking": "B-105",
+      "at": "2026-11-30T07:14:00+02:00",
+      "patient": "P-03",
+      "clinician": "DENT-2",
+      "room": "CHAIR-1",
+      "starts_at": "2026-11-30T09:10:00+02:00",
+      "ends_at": "2026-11-30T09:25:00+02:00"
+    },
+    {
+      "id": "BOOK-06",
+      "action": "book",
+      "booking": "B-106",
+      "at": "2026-11-30T07:15:00+02:00",
+      "patient": "P-03",
+      "clinician": "GP-2",
+      "room": "ROOM-2",
+      "starts_at": "2026-11-30T09:30:00+02:00",
+      "ends_at": "2026-11-30T10:00:00+02:00"
+    },
+    {
+      "id": "BOOK-07",
+      "action": "book",
+      "booking": "B-107",
+      "at": "2026-11-30T07:16:00+02:00",
+      "patient": "P-04",
+      "clinician": "GP-1",
+      "room": "ROOM-1",
+      "starts_at": "2026-11-30T10:00:00+02:00",
+      "ends_at": "2026-11-30T10:30:00+02:00"
+    },
+    {
+      "id": "BOOK-08",
+      "action": "book",
+      "booking": "B-109",
+      "at": "2026-11-30T07:17:00+02:00",
+      "patient": "P-06",
+      "clinician": "GP-1",
+      "room": "ROOM-1",
+      "starts_at": "2026-11-30T11:00:00+02:00",
+      "ends_at": "2026-11-30T11:30:00+02:00"
+    },
+    {
+      "id": "BOOK-09",
+      "action": "book",
+      "booking": "B-110",
+      "at": "2026-11-30T07:18:00+02:00",
+      "patient": "P-07",
+      "clinician": "GP-2",
+      "room": "ROOM-2",
+      "starts_at": "2026-11-30T11:00:00+02:00",
+      "ends_at": "2026-11-30T11:30:00+02:00"
+    },
+    {
+      "id": "BOOK-10",
+      "action": "book",
+      "booking": "B-111",
+      "at": "2026-11-30T07:19:00+02:00",
+      "patient": "P-08",
+      "clinician": "GP-2",
+      "room": "ROOM-2",
+      "starts_at": "2026-11-30T07:45:00+02:00",
+      "ends_at": "2026-11-30T08:15:00+02:00"
+    },
+    {
+      "id": "BOOK-11",
+      "action": "reschedule",
+      "booking": "B-106",
+      "at": "2026-11-30T08:20:00+02:00",
+      "expected_revision": 1,
+      "starts_at": "2026-11-30T10:00:00+02:00",
+      "ends_at": "2026-11-30T10:30:00+02:00"
+    },
+    {
+      "id": "BOOK-12",
+      "action": "cancel",
+      "booking": "B-106",
+      "at": "2026-11-30T08:21:00+02:00",
+      "expected_revision": 1
+    },
+    {
+      "id": "BOOK-13",
+      "action": "cancel",
+      "booking": "B-109",
+      "at": "2026-11-30T08:25:00+02:00",
+      "expected_revision": 1
+    },
+    {
+      "id": "BOOK-14",
+      "action": "check_in",
+      "booking": "B-101",
+      "at": "2026-11-30T08:55:00+02:00"
+    },
+    {
+      "id": "BOOK-15",
+      "action": "check_in",
+      "booking": "B-104",
+      "at": "2026-11-30T08:56:00+02:00"
+    },
+    {
+      "id": "BOOK-16",
+      "action": "start",
+      "booking": "B-101",
+      "at": "2026-11-30T09:00:00+02:00"
+    },
+    {
+      "id": "BOOK-17",
+      "action": "start",
+      "booking": "B-104",
+      "at": "2026-11-30T09:01:00+02:00"
+    },
+    {
+      "id": "BOOK-18",
+      "action": "end",
+      "booking": "B-104",
+      "at": "2026-11-30T09:24:00+02:00"
+    },
+    {
+      "id": "BOOK-19",
+      "action": "end",
+      "booking": "B-101",
+      "at": "2026-11-30T09:27:00+02:00"
+    },
+    {
+      "id": "BOOK-20",
+      "action": "check_in",
+      "booking": "B-106",
+      "at": "2026-11-30T10:04:00+02:00"
+    },
+    {
+      "id": "BOOK-21",
+      "action": "check_in",
+      "booking": "B-106",
+      "at": "2026-11-30T10:04:00+02:00"
+    },
+    {
+      "id": "BOOK-22",
+      "action": "start",
+      "booking": "B-106",
+      "at": "2026-11-30T10:05:00+02:00"
+    },
+    {
+      "id": "BOOK-23",
+      "action": "no_show",
+      "booking": "B-107",
+      "at": "2026-11-30T10:15:00+02:00",
+      "expected_revision": 1
+    },
+    {
+      "id": "BOOK-24",
+      "action": "walk_in",
+      "booking": "B-108",
+      "at": "2026-11-30T10:16:00+02:00",
+      "patient": "P-05",
+      "clinician": "GP-1",
+      "room": "ROOM-1",
+      "starts_at": "2026-11-30T10:16:00+02:00",
+      "ends_at": "2026-11-30T10:36:00+02:00",
+      "request_id": "WALK-001"
+    },
+    {
+      "id": "BOOK-25",
+      "action": "walk_in",
+      "booking": "B-108",
+      "at": "2026-11-30T10:16:00+02:00",
+      "patient": "P-05",
+      "clinician": "GP-1",
+      "room": "ROOM-1",
+      "starts_at": "2026-11-30T10:16:00+02:00",
+      "ends_at": "2026-11-30T10:36:00+02:00",
+      "request_id": "WALK-001"
+    },
+    {
+      "id": "BOOK-26",
+      "action": "check_in",
+      "booking": "B-107",
+      "at": "2026-11-30T10:17:00+02:00"
+    },
+    {
+      "id": "BOOK-27",
+      "action": "start",
+      "booking": "B-108",
+      "at": "2026-11-30T10:18:00+02:00"
+    },
+    {
+      "id": "BOOK-28",
+      "action": "end",
+      "booking": "B-106",
+      "at": "2026-11-30T10:24:00+02:00"
+    },
+    {
+      "id": "BOOK-29",
+      "action": "end",
+      "booking": "B-108",
+      "at": "2026-11-30T10:34:00+02:00"
+    },
+    {
+      "id": "BOOK-30",
+      "action": "check_in",
+      "booking": "B-110",
+      "at": "2026-11-30T10:55:00+02:00"
+    },
+    {
+      "id": "BOOK-31",
+      "action": "start",
+      "booking": "B-110",
+      "at": "2026-11-30T11:02:00+02:00"
+    },
+    {
+      "id": "BOOK-32",
+      "action": "end",
+      "booking": "B-110",
+      "at": "2026-11-30T11:28:00+02:00"
+    },
+    {
+      "id": "BOOK-33",
+      "action": "book",
+      "booking": "B-201",
+      "at": "2026-11-30T12:00:00+02:00",
+      "patient": "P-09",
+      "clinician": "GP-1",
+      "room": "ROOM-1",
+      "starts_at": "2026-11-30T13:30:00+02:00",
+      "ends_at": "2026-11-30T14:00:00+02:00"
+    },
+    {
+      "id": "BOOK-34",
+      "action": "book",
+      "booking": "B-202",
+      "at": "2026-11-30T12:01:00+02:00",
+      "patient": "P-10",
+      "clinician": "DENT-1",
+      "room": "CHAIR-1",
+      "starts_at": "2026-11-30T14:15:00+02:00",
+      "ends_at": "2026-11-30T14:45:00+02:00"
+    },
+    {
+      "id": "BOOK-35",
+      "action": "book",
+      "booking": "B-203",
+      "at": "2026-11-30T12:02:00+02:00",
+      "patient": "P-11",
+      "clinician": "GP-2",
+      "room": "ROOM-2",
+      "starts_at": "2026-11-30T14:15:00+02:00",
+      "ends_at": "2026-11-30T14:45:00+02:00"
+    },
+    {
+      "id": "BOOK-36",
+      "action": "book",
+      "booking": "B-204",
+      "at": "2026-11-30T12:03:00+02:00",
+      "patient": "P-12",
+      "clinician": "DENT-2",
+      "room": "CHAIR-1",
+      "starts_at": "2026-11-30T14:45:00+02:00",
+      "ends_at": "2026-11-30T15:15:00+02:00"
+    },
+    {
+      "id": "BOOK-37",
+      "action": "check_in",
+      "booking": "B-201",
+      "at": "2026-11-30T13:25:00+02:00"
+    },
+    {
+      "id": "BOOK-38",
+      "action": "start",
+      "booking": "B-201",
+      "at": "2026-11-30T13:32:00+02:00"
+    },
+    {
+      "id": "BOOK-39",
+      "action": "end",
+      "booking": "B-201",
+      "at": "2026-11-30T13:56:00+02:00"
+    },
+    {
+      "id": "BOOK-40",
+      "action": "check_in",
+      "booking": "B-202",
+      "at": "2026-11-30T14:10:00+02:00"
+    },
+    {
+      "id": "BOOK-41",
+      "action": "check_in",
+      "booking": "B-203",
+      "at": "2026-11-30T14:13:00+02:00"
+    },
+    {
+      "id": "BOOK-42",
+      "action": "start",
+      "booking": "B-203",
+      "at": "2026-11-30T14:16:00+02:00"
+    },
+    {
+      "id": "BOOK-43",
+      "action": "start",
+      "booking": "B-202",
+      "at": "2026-11-30T14:17:00+02:00"
+    },
+    {
+      "id": "BOOK-44",
+      "action": "end",
+      "booking": "B-202",
+      "at": "2026-11-30T14:39:00+02:00"
+    },
+    {
+      "id": "BOOK-45",
+      "action": "end",
+      "booking": "B-203",
+      "at": "2026-11-30T14:40:00+02:00"
+    },
+    {
+      "id": "BOOK-46",
+      "action": "check_in",
+      "booking": "B-204",
+      "at": "2026-11-30T14:41:00+02:00"
+    },
+    {
+      "id": "BOOK-47",
+      "action": "start",
+      "booking": "B-204",
+      "at": "2026-11-30T14:47:00+02:00"
+    },
+    {
+      "id": "BOOK-48",
+      "action": "end",
+      "booking": "B-204",
+      "at": "2026-11-30T15:12:00+02:00"
+    }
+  ]
+}

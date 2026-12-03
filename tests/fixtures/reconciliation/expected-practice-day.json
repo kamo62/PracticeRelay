@@ -1,0 +1,20 @@
+{
+  "practice_day": "2026-11-30",
+  "reconciliation_through": "2026-12-18",
+  "time_zone": "Africa/Johannesburg",
+  "currency": "ZAR",
+  "completed_visits": 9,
+  "medical_aid_claims": 4,
+  "latest_accepted_checkout_invoice_cents": 235000,
+  "submitted_medical_aid_charge_cents": 450000,
+  "billed_cents": 685000,
+  "pending_checkout_charge_cents": 45000,
+  "net_cash_movement_cents": 529000,
+  "net_applied_cash_cents": 435000,
+  "unallocated_cash_cents": 94000,
+  "contractual_adjustment_cents": 21000,
+  "net_write_off_cents": 5000,
+  "outstanding_account_balances_cents": 149000,
+  "account_credits_cents": 5000,
+  "in_claim_review_cents": 80000
+}

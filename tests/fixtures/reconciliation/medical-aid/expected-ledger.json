@@ -1,0 +1,132 @@
+{
+  "accounts": [
+    {
+      "claim": "CLM-201",
+      "billed_cents": 150000,
+      "scheme_cash_cents": 99000,
+      "patient_cash_cents": 10000,
+      "contractual_adjustment_cents": 21000,
+      "net_write_off_cents": 5000,
+      "patient_due_cents": 15000,
+      "scheme_due_cents": 0,
+      "in_review_cents": 0,
+      "adjudication_revision": 1
+    },
+    {
+      "claim": "CLM-202",
+      "billed_cents": 100000,
+      "scheme_cash_cents": 66000,
+      "patient_cash_cents": 20000,
+      "contractual_adjustment_cents": 0,
+      "net_write_off_cents": 0,
+      "patient_due_cents": 14000,
+      "scheme_due_cents": 0,
+      "in_review_cents": 0,
+      "adjudication_revision": 1
+    },
+    {
+      "claim": "CLM-203",
+      "billed_cents": 120000,
+      "scheme_cash_cents": 120000,
+      "patient_cash_cents": 0,
+      "contractual_adjustment_cents": 0,
+      "net_write_off_cents": 0,
+      "patient_due_cents": 0,
+      "scheme_due_cents": 0,
+      "in_review_cents": 0,
+      "adjudication_revision": 2
+    },
+    {
+      "claim": "CLM-204",
+      "billed_cents": 80000,
+      "scheme_cash_cents": 0,
+      "patient_cash_cents": 0,
+      "contractual_adjustment_cents": 0,
+      "net_write_off_cents": 0,
+      "patient_due_cents": 0,
+      "scheme_due_cents": 0,
+      "in_review_cents": 80000,
+      "adjudication_revision": 1
+    }
+  ],
+  "totals": {
+    "billed_cents": 450000,
+    "scheme_cash_cents": 285000,
+    "patient_cash_cents": 30000,
+    "contractual_adjustment_cents": 21000,
+    "net_write_off_cents": 5000,
+    "patient_due_cents": 29000,
+    "scheme_due_cents": 0,
+    "in_review_cents": 80000
+  },
+  "noncash_adjustments": [
+    {
+      "id": "ADJ-201-1",
+      "claim": "CLM-201",
+      "kind": "contractual_adjustment",
+      "amount_cents": 21000
+    },
+    {
+      "id": "WO-201-1",
+      "claim": "CLM-201",
+      "kind": "write_off",
+      "amount_cents": 8000
+    },
+    {
+      "id": "WO-201-REV",
+      "claim": "CLM-201",
+      "kind": "write_off_reversal",
+      "amount_cents": -8000,
+      "reverses": "WO-201-1"
+    },
+    {
+      "id": "WO-201-2",
+      "claim": "CLM-201",
+      "kind": "write_off",
+      "amount_cents": 5000
+    }
+  ],
+  "blocked_events": [
+    {
+      "id": "WO-201-3",
+      "reason": "amount_exceeds_patient_due"
+    }
+  ],
+  "duplicate_events_ignored": [
+    "PAY-203-S2",
+    "ADJ-203-1"
+  ],
+  "intermediate_checks": [
+    {
+      "after": "PAY-201-S",
+      "claim": "CLM-201",
+      "unapplied_scheme_cash_cents": 99000,
+      "patient_due_cents": 0
+    },
+    {
+      "after": "WO-201-REV",
+      "claim": "CLM-201",
+      "net_write_off_cents": 0,
+      "patient_due_cents": 20000
+    },
+    {
+      "after": "PAY-202-P",
+      "claim": "CLM-202",
+      "unapplied_patient_cash_cents": 20000,
+      "patient_due_cents": 0
+    },
+    {
+      "after": "PAY-203-S1",
+      "claim": "CLM-203",
+      "patient_due_cents": 0,
+      "in_review_cents": 40800
+    },
+    {
+      "after": "PAY-203-S2",
+      "claim": "CLM-203",
+      "unapplied_scheme_cash_cents": 40800,
+      "patient_due_cents": 0,
+      "in_review_cents": 40800
+    }
+  ]
+}

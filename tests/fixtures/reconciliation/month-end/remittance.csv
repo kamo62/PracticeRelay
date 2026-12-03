@@ -1,0 +1,4 @@
+line_id,settlement_reference,booking,invoice_reference,invoice_revision,amount_cents
+REM-001,SET-001,B-101,MOCK-INV-101,1,60000
+REM-002,SET-001,B-104,MOCK-INV-104,1,70000
+REM-003,SET-002,B-110,MOCK-INV-110,1,45000

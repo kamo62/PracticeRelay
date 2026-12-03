@@ -1,0 +1,42 @@
+{
+  "currency": "ZAR",
+  "allocations": [
+    {
+      "transaction_id": "MOCK-BANK-001",
+      "remittance_line_id": "MOCK-REM-001",
+      "invoice_reference": "MOCK-INV-101",
+      "invoice_revision_at_settlement": 1,
+      "amount_cents": 60000
+    },
+    {
+      "transaction_id": "MOCK-BANK-001",
+      "remittance_line_id": "MOCK-REM-002",
+      "invoice_reference": "MOCK-INV-102",
+      "invoice_revision_at_settlement": 1,
+      "amount_cents": 70000
+    }
+  ],
+  "accounts": [
+    {"invoice_reference": "MOCK-INV-101", "revision": 2, "invoiced_cents": 50000, "received_cents": 60000, "balance_cents": -10000},
+    {"invoice_reference": "MOCK-INV-102", "revision": 1, "invoiced_cents": 70000, "received_cents": 70000, "balance_cents": 0},
+    {"invoice_reference": "MOCK-INV-103", "revision": 1, "invoiced_cents": 50000, "received_cents": 0, "balance_cents": 50000},
+    {"invoice_reference": "MOCK-INV-104", "revision": 1, "invoiced_cents": 50000, "received_cents": 0, "balance_cents": 50000}
+  ],
+  "exceptions": [
+    {
+      "transaction_id": "MOCK-BANK-002",
+      "reason": "ambiguous_payment",
+      "amount_cents": 50000,
+      "candidate_invoice_references": ["MOCK-INV-103", "MOCK-INV-104"]
+    }
+  ],
+  "deduplicated_transaction_ids": ["MOCK-BANK-001"],
+  "totals": {
+    "unique_bank_receipts_cents": 180000,
+    "allocated_cents": 130000,
+    "unallocated_cents": 50000,
+    "open_invoice_balances_cents": 100000,
+    "invoice_credits_cents": 10000,
+    "net_invoice_balance_cents": 90000
+  }
+}

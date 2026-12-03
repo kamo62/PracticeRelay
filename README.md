@@ -4,24 +4,25 @@ Synthetic workflow application for a South African GP practice. The [product pla
 
 ## Run locally
 
-Install Bun 1.3.10 or later and use a dedicated PostgreSQL database. The following example starts PostgreSQL 16 in Docker with loopback-only test access. Run it once, then use `docker start practice-relay-local-postgres` when restarting.
+PracticeRelay runs directly on your machine with Bun 1.3.10 or later and a dedicated PostgreSQL database. On macOS, install and run PostgreSQL 16 with Homebrew. `brew services run` starts it for the current session without registering it to launch at login.
 
 ```sh
-docker run --name practice-relay-local-postgres \
-  -e POSTGRES_USER=practice_relay -e POSTGRES_DB=practice_relay \
-  -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55441:5432 \
-  -v practice-relay-local-postgres:/var/lib/postgresql/data -d postgres:16
+brew install postgresql@16
+brew services run postgresql@16
+"$(brew --prefix postgresql@16)/bin/createdb" -h 127.0.0.1 -p 5432 practice_relay
 bun install
-cp .env.example .env
+cp -n .env.example .env
 ```
 
-Fill `BETTER_AUTH_SECRET` and `REPORT_STORAGE_KEY` with two separate values from `openssl rand -base64 32`. Keep the report storage key when moving or restoring the encrypted files.
+For native PostgreSQL, set `DATABASE_URL` in `.env` to `postgresql://YOUR_MAC_USERNAME@127.0.0.1:5432/practice_relay`, using the username shown by `id -un`. On a fresh setup, fill `BETTER_AUTH_SECRET` and `REPORT_STORAGE_KEY` with two separate values from `openssl rand -base64 32`. Keep the report storage key when moving or restoring the encrypted files.
 
 ```sh
 bun run db:migrate
 bun run db:seed
-bun run dev
+bun run start
 ```
+
+If you already have the `practice-relay-local-postgres` Docker container and want to use its database, start it with `docker start practice-relay-local-postgres` and use the port 55441 connection in `.env.example`. To keep those demo records when switching to native PostgreSQL, dump and restore the database first.
 
 ### Sign in to the local demo
 
@@ -72,4 +73,10 @@ bun run test ./tests/performance.bench.ts
 
 The test command creates an isolated disposable database on the configured local PostgreSQL instance. The connection needs permission to create a database. Install `pg_dump` and `psql` for the restore rehearsal. The [acceptance scenarios](practice-workspace-plan.md#13-performance-and-workflow-verification) include a two-role morning, a corrected report and a mock scheme response. Real patient records and external submissions belong to a separately approved pilot.
 
+The [synthetic reconciliation fixtures](tests/fixtures/reconciliation/README.md) include booking, banking and mock medical-aid examples with expected ledger outcomes.
+
 For a synthetic backup, pause the app before dumping PostgreSQL and copying the encrypted report directory. Keep the report key and authentication secret separately. Restore to an empty dedicated database and a separate report directory, then sign in and verify a signed amendment and original report before relying on the copy. The patient-level chart export is a JSON download with signed history, verified originals encoded in base64, and a manifest with provenance and file hashes.
+
+## Licence
+
+PracticeRelay is licensed under the [MIT Licence](LICENSE).
